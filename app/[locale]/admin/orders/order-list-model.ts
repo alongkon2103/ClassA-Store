@@ -1,3 +1,5 @@
+import type { BundleOrderDetailsData } from '@/lib/orderSales'
+
 type OrderListItem = {
   id: string
   product_id: string
@@ -8,6 +10,7 @@ type OrderListItem = {
   created_at: string | null
   users: { username: string; email: string | null } | null
   products: { name_th: string | null; name_en: string | null } | null
+  bundleDetails?: BundleOrderDetailsData | null
 }
 
 export const DELIVERY_STATUSES = ["pending", "whitelisted", "expired", "removed", "revoked", "suspended"] as const
@@ -36,7 +39,7 @@ export function filterOrders<T extends OrderListItem>(orders: T[], filters: Orde
   return orders.filter(order => {
     if (filters.product !== "all" && order.product_id !== filters.product) return false
     if (filters.fulfillment !== "all" && (order.status !== "paid" || (order.whitelist_status || "pending") !== filters.fulfillment)) return false
-    return [order.id, order.whitelisted_username, order.users?.username, order.users?.email, order.buyer_label, order.products?.name_th, order.products?.name_en]
+    return [order.id, order.whitelisted_username, order.users?.username, order.users?.email, order.buyer_label, order.products?.name_th, order.products?.name_en, ...(order.bundleDetails?.games.flatMap(game => [game.nameTh, game.nameEn]) ?? [])]
       .some(value => (value || "").toLocaleLowerCase().includes(query))
   }).sort((a, b) => {
     const difference = (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0)

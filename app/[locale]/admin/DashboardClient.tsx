@@ -10,6 +10,8 @@ import { format, parseISO } from "date-fns"
 import { useTranslations, useLocale } from "next-intl"
 import { th, enUS } from "date-fns/locale"
 import { Link } from "@/i18n/routing"
+import BundleOrderDetails from "@/components/admin/BundleOrderDetails"
+import type { BundleOrderDetailsData } from "@/lib/orderSales"
 
 type DailyRevenue = { day: string; total: number }
 type TopProduct = {
@@ -27,6 +29,7 @@ type RecentOrder = {
     users?: { avatar: string | null; username: string | null } | null
     products?: { name_th: string | null; name_en: string | null } | null
     affiliate?: { code: string; name: string | null; via: string } | null
+    bundleDetails?: BundleOrderDetailsData | null
 }
 
 // ── Stat Card ──────────────────────────────────────────
@@ -441,8 +444,9 @@ export default function DashboardClient({ data }: { data: any }) {
                                             <span className="text-text-base">{o.users?.username ?? "—"}</span>
                                         </div>
                                     </td>
-                                    <td className="py-3 text-text-muted line-clamp-1 max-w-[160px]">
-                                        {locale === "th" ? o.products?.name_th : o.products?.name_en ?? "—"}
+                                    <td className="py-3 text-text-muted max-w-[220px]">
+                                        <p>{locale === "th" ? o.products?.name_th : o.products?.name_en ?? "—"}</p>
+                                        {o.bundleDetails && <BundleOrderDetails details={o.bundleDetails} name={(locale === 'th' ? o.products?.name_th : o.products?.name_en) || 'Membership'} amount={o.amount} locale={locale} />}
                                     </td>
                                     <td className="py-3">
                                         {o.affiliate ? (

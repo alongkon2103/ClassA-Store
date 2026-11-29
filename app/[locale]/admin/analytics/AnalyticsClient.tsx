@@ -11,6 +11,8 @@ import { useTranslations, useLocale } from "next-intl"
 import { th, enUS } from "date-fns/locale"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { Link } from "@/i18n/routing"
+import BundleOrderDetails from "@/components/admin/BundleOrderDetails"
+import type { BundleOrderDetailsData } from "@/lib/orderSales"
 
 // Translation function returned by next-intl's useTranslations.
 type TFunc = ReturnType<typeof useTranslations>
@@ -54,6 +56,7 @@ type SourceRow = { source: string; total?: number; count?: number }
 type RevenuePoint = { bucket: string; total: number; count: number }
 
 type RecentOrder = {
+  bundleDetails?: BundleOrderDetailsData | null
   id: string
   amount: number
   status: string
@@ -1013,7 +1016,7 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
                         <div className="w-6 h-6 rounded-full bg-yellow-500/15 border border-yellow-500/30 flex items-center justify-center text-[10px] font-bold text-yellow-500">
                           M
                         </div>
-                        <span>{o.buyer_label ?? "—"}</span>
+                        <span>{o.buyer_label ?? o.users?.username ?? "—"}</span>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2">
@@ -1028,8 +1031,9 @@ export default function AnalyticsClient({ data }: { data: AnalyticsData }) {
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-text-muted max-w-[130px] truncate">
-                    {locale === "th" ? o.products?.name_th : o.products?.name_en ?? "—"}
+                  <td className="px-4 py-3 text-text-muted max-w-[220px]">
+                    <p>{locale === "th" ? o.products?.name_th : o.products?.name_en ?? "—"}</p>
+                    {o.bundleDetails && <BundleOrderDetails details={o.bundleDetails} name={(locale === 'th' ? o.products?.name_th : o.products?.name_en) || 'Membership'} amount={o.amount} locale={locale} />}
                   </td>
                   <td className="px-4 py-3 text-text-muted">
                     {locale === "th" ? o.product_variants?.label_th : o.product_variants?.label_en ?? "—"}

@@ -4,6 +4,7 @@ import DashboardClient from "./DashboardClient"
 import { setRequestLocale } from "next-intl/server"
 import { bangkokDayStart, bangkokMonthStart, bangkokDayKey } from "@/lib/bangkokTz"
 import { stripeFeeWhere, summarizeStripeFees } from "@/lib/stripeFees"
+import { primarySaleWhere, adminBundleChildren, readBundleOrderDetails, readTopSellingProducts } from "@/lib/orderSales"
 
 export default async function AdminDashboard({
   params,
@@ -43,7 +44,7 @@ export default async function AdminDashboard({
       where: {
         status: "paid",
         paid_at: { gte: todayStart },
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
       _sum: { amount: true },
     }),
@@ -54,7 +55,7 @@ export default async function AdminDashboard({
         status: "paid",
         paid_at: { gte: todayStart },
         recorded_by_id: { not: null },
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
       _sum: { amount: true },
       _count: true,
@@ -65,7 +66,7 @@ export default async function AdminDashboard({
       where: {
         status: "paid",
         paid_at: { gte: monthStart },
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
       _sum: { amount: true },
     }),
@@ -76,7 +77,7 @@ export default async function AdminDashboard({
         status: "paid",
         paid_at: { gte: monthStart },
         recorded_by_id: { not: null },
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
       _sum: { amount: true },
       _count: true,
@@ -87,14 +88,14 @@ export default async function AdminDashboard({
       where: {
         status: "pending",
         fulfilled_at: null,
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
     }),
 
     // Total orders
     prisma.orders.count({
       where: {
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
     }),
 
@@ -105,39 +106,13 @@ export default async function AdminDashboard({
       },
     }),
 
-    // Top selling products
-    prisma.products.findMany({
-      where: {
-        is_active: true,
-      },
-      select: {
-        id: true,
-        slug: true,
-        name_th: true,
-        name_en: true,
-        _count: {
-          select: {
-            orders: {
-              where: {
-                status: "paid",
-                NOT: { order_type: "TRIAL" },
-              },
-            },
-          },
-        },
-      },
-      orderBy: {
-        orders: {
-          _count: "desc",
-        },
-      },
-      take: 5,
-    }),
+    // Rank only primary sales, excluding internal game grants.
+    readTopSellingProducts(prisma),
 
     // Recent orders
     prisma.orders.findMany({
       where: {
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
       },
       // Candidate pool: fetch more than we show, then sort in JS by the
       // "activity date" (paid_at ?? created_at) so a pending order that was paid
@@ -148,6 +123,7 @@ export default async function AdminDashboard({
         created_at: "desc",
       },
       include: {
+        bundle_children: adminBundleChildren,
         users: {
           select: {
             username: true,
@@ -156,6 +132,7 @@ export default async function AdminDashboard({
         },
         products: {
           select: {
+            type: true,
             name_th: true,
             name_en: true,
           },
@@ -175,7 +152,7 @@ export default async function AdminDashboard({
     prisma.orders.findMany({
       where: {
         status: "paid",
-        NOT: { order_type: "TRIAL" },
+        ...primarySaleWhere,
         paid_at: { gte: sevenDayStart },
       },
       select: { paid_at: true, amount: true },
@@ -188,7 +165,7 @@ export default async function AdminDashboard({
       by: ["status"],
       where: {
         status: { not: "reversed" },
-        order: { status: "paid", paid_at: { gte: todayStart }, NOT: { order_type: "TRIAL" } },
+        order: { status: "paid", paid_at: { gte: todayStart }, ...primarySaleWhere },
       },
       _sum: { commission_amount: true },
     }),
@@ -196,7 +173,7 @@ export default async function AdminDashboard({
       by: ["status"],
       where: {
         status: { not: "reversed" },
-        order: { status: "paid", paid_at: { gte: monthStart }, NOT: { order_type: "TRIAL" } },
+        order: { status: "paid", paid_at: { gte: monthStart }, ...primarySaleWhere },
       },
       _sum: { commission_amount: true },
     }),
@@ -271,6 +248,7 @@ export default async function AdminDashboard({
         return {
           ...o,
           amount: Number(o.amount),
+          bundleDetails: readBundleOrderDetails(o),
           discount_amount: o.discount_amount === null ? null : Number(o.discount_amount),
           expected_amount: o.expected_amount === null ? null : Number(o.expected_amount),
           goods_amount: o.goods_amount === null ? null : Number(o.goods_amount),

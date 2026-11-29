@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client"
 import AnalyticsClient from "./AnalyticsClient"
 import { parseBangkokDay, bangkokBucketStart, zeroFillBuckets, type BangkokGranularity } from "@/lib/bangkokTz"
 import { stripeFeeWhere, summarizeStripeFees } from "@/lib/stripeFees"
+import { primarySaleWhere, adminBundleChildren, readBundleOrderDetails } from "@/lib/orderSales"
 
 type Granularity = BangkokGranularity
 
@@ -66,7 +67,7 @@ export default async function AnalyticsPage({
     prisma.orders.findMany({
       where: {
         status: "paid",
-        order_type: { not: "TRIAL" },
+        ...primarySaleWhere,
         paid_at: {
           not: null,
           ...(from && { gte: from }),
@@ -126,7 +127,7 @@ export default async function AnalyticsPage({
       FROM orders o
       JOIN products p ON p.id = o.product_id
       WHERE o.status = 'paid'
-        AND o.order_type <> 'TRIAL'
+        AND o.bundle_parent_id IS NULL AND o.order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${paidAtFilter}
       GROUP BY p.id, p.name_th, p.name_en, p.is_consignment, p.commission_pct, p.owner_name
       ORDER BY total_revenue DESC
@@ -139,12 +140,13 @@ export default async function AnalyticsPage({
       orderBy: { created_at: "desc" },
       where: {
         status: "paid",
-        order_type: { not: "TRIAL" },
+        ...primarySaleWhere,
         ...(from || to ? { paid_at: { ...(from && { gte: from }), ...(to && { lte: to }) } } : {}),
       },
       include: {
+        bundle_children: adminBundleChildren,
         users: { select: { username: true, avatar: true, email: true } },
-        products: { select: { name_en: true, name_th: true } },
+        products: { select: { name_en: true, name_th: true, type: true } },
         product_variants: { select: { label_en: true, label_th: true } },
         game_keys: { select: { key_value: true } },
         recorded_by: { select: { username: true, avatar: true } },
@@ -158,7 +160,7 @@ export default async function AnalyticsPage({
     prisma.$queryRaw<{ status: string; count: number }[]>`
       SELECT status, COUNT(*)::int AS count
       FROM orders
-      WHERE order_type <> 'TRIAL'
+      WHERE bundle_parent_id IS NULL AND order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${createdAtFilter}
       GROUP BY status
       ORDER BY count DESC
@@ -174,7 +176,7 @@ export default async function AnalyticsPage({
         COUNT(*)::int                      AS count,
         SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END)::float AS total
       FROM orders
-      WHERE order_type <> 'TRIAL'
+      WHERE bundle_parent_id IS NULL AND order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${createdAtFilter}
       GROUP BY payment_method
     `,
@@ -189,7 +191,7 @@ export default async function AnalyticsPage({
       FROM orders o
       JOIN product_variants pv ON pv.id = o.variant_id
       WHERE o.status = 'paid'
-        AND o.order_type <> 'TRIAL'
+        AND o.bundle_parent_id IS NULL AND o.order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${paidAtFilter}
       GROUP BY pv.label_en, pv.label_th
       ORDER BY count DESC
@@ -208,7 +210,7 @@ export default async function AnalyticsPage({
         AVG(CASE WHEN status = 'paid' AND amount > 0 THEN amount END)::float    AS avg_order,
         COUNT(DISTINCT CASE WHEN status = 'paid' THEN user_id END)::int         AS unique_customers
       FROM orders
-      WHERE order_type <> 'TRIAL'
+      WHERE bundle_parent_id IS NULL AND order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${createdAtFilter}
     `,
 
@@ -233,7 +235,7 @@ export default async function AnalyticsPage({
       FROM orders o
       JOIN products p ON p.id = o.product_id
       WHERE o.status = 'paid'
-        AND o.order_type <> 'TRIAL'
+        AND o.bundle_parent_id IS NULL AND o.order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${paidAtFilter}
     `,
 
@@ -264,13 +266,13 @@ export default async function AnalyticsPage({
         pv.duration_days,
         pv.price::float                                                     AS price,
         COUNT(o.id) FILTER (
-          WHERE o.status = 'paid' AND o.order_type <> 'TRIAL'
+          WHERE o.status = 'paid' AND o.bundle_parent_id IS NULL AND o.order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
                 ${from ? Prisma.sql`AND o.paid_at >= ${from}` : Prisma.empty}
                 ${to   ? Prisma.sql`AND o.paid_at <= ${to}`   : Prisma.empty}
         )::int                                                              AS order_count,
         COALESCE(SUM(
           CASE
-            WHEN o.status = 'paid' AND o.order_type <> 'TRIAL'
+            WHEN o.status = 'paid' AND o.bundle_parent_id IS NULL AND o.order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
                  ${from ? Prisma.sql`AND o.paid_at >= ${from}` : Prisma.empty}
                  ${to   ? Prisma.sql`AND o.paid_at <= ${to}`   : Prisma.empty}
             THEN o.amount ELSE 0
@@ -293,7 +295,7 @@ export default async function AnalyticsPage({
         COUNT(*)::int                                                     AS count,
         SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END)::float      AS total
       FROM orders
-      WHERE order_type <> 'TRIAL'
+      WHERE bundle_parent_id IS NULL AND order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${createdAtFilter}
       GROUP BY source
     `,
@@ -308,7 +310,7 @@ export default async function AnalyticsPage({
       JOIN orders o ON o.id = ae.order_id
       WHERE ae.status <> 'reversed'
         AND o.status = 'paid'
-        AND o.order_type <> 'TRIAL'
+        AND o.bundle_parent_id IS NULL AND o.order_type NOT IN ('TRIAL', 'BUNDLE_GAME')
         ${paidAtFilter}
     `,
 
@@ -367,6 +369,7 @@ export default async function AnalyticsPage({
           return {
             ...o,
             amount: Number(o.amount),
+            bundleDetails: readBundleOrderDetails(o),
             discount_amount: o.discount_amount === null ? null : Number(o.discount_amount),
             expected_amount: o.expected_amount === null ? null : Number(o.expected_amount),
             goods_amount: o.goods_amount === null ? null : Number(o.goods_amount),

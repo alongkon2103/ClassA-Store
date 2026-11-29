@@ -9,6 +9,8 @@ import ManualOrderModal from "./ManualOrderModal"
 import { useRouter } from "@/i18n/routing"
 import { filterOrders, deliveryStatusLabel, DELIVERY_STATUSES, type OrderFilters } from "./order-list-model"
 import { getListPage, productName } from "../products/product-list-model"
+import BundleOrderDetails from "@/components/admin/BundleOrderDetails"
+import type { BundleOrderDetailsData } from "@/lib/orderSales"
 
 type AdminOrder = {
   id: string
@@ -25,6 +27,7 @@ type AdminOrder = {
   products: { name_en: string; name_th: string; type: string } | null
   product_variants: { label_en: string; label_th: string } | null
   recorded_by: { username: string; avatar: string | null } | null
+  bundleDetails: BundleOrderDetailsData | null
 }
 
 export default function AdminOrdersClient({ orders }: { orders: AdminOrder[] }) {
@@ -101,7 +104,7 @@ export default function AdminOrdersClient({ orders }: { orders: AdminOrder[] }) 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-bold">{t("orders")}</h1>
-          <p className="text-text-muted text-[13px] mt-1">{isTH ? "รายการชำระเงินแล้ว · ไม่รวมรายการทดลอง" : "Paid orders · excludes trials"}</p>
+          <p className="text-text-muted text-[13px] mt-1">{isTH ? "รายการชำระเงินแล้ว · สมาชิกแสดงเป็นรายการเดียว กดดูเกมข้างในได้" : "Paid orders · each membership appears once with its included games"}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           {pendingWl > 0 && (
@@ -198,7 +201,7 @@ export default function AdminOrdersClient({ orders }: { orders: AdminOrder[] }) 
                           M
                         </div>
                         <div>
-                          <p className="text-text-base">{o.buyer_label ?? "—"}</p>
+                          <p className="text-text-base">{o.buyer_label ?? o.users?.username ?? "—"}</p>
                           <p className="text-[11px] text-yellow-500/80 font-medium">
                             {t("manual_badge")} · {o.recorded_by?.username ?? "—"}
                           </p>
@@ -226,6 +229,7 @@ export default function AdminOrdersClient({ orders }: { orders: AdminOrder[] }) 
                     <p className="max-w-[220px] break-words text-text-base">{o.products ? productName(o.products, locale) : "—"}</p>
                     <p className="text-[11px] text-text-muted">{(locale === "th" ? o.product_variants?.label_th || o.product_variants?.label_en : o.product_variants?.label_en || o.product_variants?.label_th) || ""}</p>
                     <p className="mt-1 text-[10px] text-text-muted" title={o.id}>#{o.id.slice(0, 8)}</p>
+                    {o.bundleDetails && <BundleOrderDetails details={o.bundleDetails} name={o.products ? productName(o.products, locale) : 'Membership'} amount={o.amount} locale={locale} />}
                   </td>
 
                   {/* In-Game Username */}
