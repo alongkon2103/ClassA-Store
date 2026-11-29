@@ -73,6 +73,19 @@ async function main() {
     (
       await proxy.proxyDiscordStudio(
         req(
+          "https://aclassstore.com/api/admin/discord-studio/api/mentions?q=Alex",
+        ),
+        ["api", "mentions"],
+        opts,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(captured.url, "http://127.0.0.1:3710/api/mentions?q=Alex");
+  assert.equal(
+    (
+      await proxy.proxyDiscordStudio(
+        req(
           "https://aclassstore.com/api/admin/discord-studio/api/settings",
           "POST",
           "https://evil.example",

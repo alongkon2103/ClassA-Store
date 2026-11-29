@@ -59,7 +59,7 @@ export async function proxyDiscordStudio(
   } else {
     targetPath = "/" + segments.join("/");
     if (
-      !/^\/api\/(session|bootstrap|state|preview|settings|publish|documents(?:\/[a-f0-9]{24})?|media(?:\/[a-f0-9]{24})?|publications\/[a-f0-9]{24}\/(?:retry|reconcile))$/.test(
+      !/^\/api\/(session|bootstrap|mentions|state|preview|settings|publish|documents(?:\/[a-f0-9]{24})?|media(?:\/[a-f0-9]{24})?|publications\/[a-f0-9]{24}\/(?:retry|reconcile))$/.test(
         targetPath,
       )
     )
