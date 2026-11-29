@@ -82,6 +82,34 @@ async function main() {
     200,
   );
   assert.equal(captured.url, "http://127.0.0.1:3710/api/mentions?q=Alex");
+  const partial = await proxy.proxyDiscordStudio(
+    new Request(
+      "https://aclassstore.com/api/admin/discord-studio/api/media/" +
+        "a".repeat(24),
+      { headers: { range: "bytes=0-4" } },
+    ),
+    ["api", "media", "a".repeat(24)],
+    {
+      ...opts,
+      fetcher: async (_url: string, options: any) => {
+        assert.equal(options.headers.range, "bytes=0-4");
+        assert.equal(options.headers.cookie, undefined);
+        return new Response("video", {
+          status: 206,
+          headers: {
+            "content-type": "video/mp4",
+            "content-range": "bytes 0-4/12",
+            "accept-ranges": "bytes",
+            "content-length": "5",
+          },
+        });
+      },
+    },
+  );
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get("content-range"), "bytes 0-4/12");
+  assert.equal(partial.headers.get("accept-ranges"), "bytes");
+  assert.equal(partial.headers.get("content-length"), "5");
   assert.equal(
     (
       await proxy.proxyDiscordStudio(

@@ -121,6 +121,10 @@ export async function proxyDiscordStudio(
   };
   const type = request.headers.get("content-type");
   if (type) headers["content-type"] = type;
+  const mediaRead =
+    request.method === "GET" && /^\/api\/media\/[a-f0-9]{24}$/.test(targetPath);
+  if (mediaRead && request.headers.has("range"))
+    headers.range = request.headers.get("range")!;
   try {
     const upstream = await fetcher("http://127.0.0.1:3710" + upstreamPath, {
       method: request.method,
@@ -145,6 +149,9 @@ export async function proxyDiscordStudio(
       "content-type",
       "content-disposition",
       "content-security-policy",
+      ...(mediaRead
+        ? ["accept-ranges", "content-range", "content-length"]
+        : []),
     ]) {
       const value = upstream.headers.get(key);
       if (value) responseHeaders.set(key, value);
