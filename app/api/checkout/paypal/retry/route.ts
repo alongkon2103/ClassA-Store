@@ -51,8 +51,8 @@ export async function POST(req: Request) {
     }
 
     const totalThb = Number(order.amount)
-    const rate = await getThbToUsdRate()
-    const usdAmount = convertThbToUsd(totalThb, rate)
+    const frozenBundleQuote = order.products.type === "bundle" && order.expected_currency && Number(order.expected_amount) > 0
+    const usdAmount = frozenBundleQuote ? Number(order.expected_amount) : convertThbToUsd(totalThb, await getThbToUsdRate())
     if (!Number.isFinite(usdAmount) || usdAmount <= 0) {
       return NextResponse.json({ error: "Invalid amount" }, { status: 400 })
     }
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     const host = req.headers.get("host")
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || `${protocol}://${host}`
 
-    const currency = process.env.PAYPAL_CURRENCY || "USD"
+    const currency = frozenBundleQuote ? order.expected_currency! : process.env.PAYPAL_CURRENCY || "USD"
     const returnUrl = `${baseUrl}/api/checkout/paypal/capture?orderId=${order.id}&locale=${encodeURIComponent(locale)}`
     const cancelUrl = `${baseUrl}/${locale}/orders/${order.id}?paypal=cancelled`
 

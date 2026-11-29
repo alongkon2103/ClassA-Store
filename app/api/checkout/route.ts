@@ -1,4 +1,6 @@
 import {currentBundleBuyerRole,assertBundleQuote} from "@/lib/bundleBuyer"
+import { membershipBasePriceThb, usesFixedMembershipUsd, isBoundMembershipQuote } from "@/lib/membershipPricing"
+import { getThbToUsdRate } from "@/lib/paypal"
 // // app/api/checkout/route.ts
 
 // import { NextResponse } from "next/server"
@@ -194,7 +196,7 @@ export async function POST(req: Request) {
     }
 
     // 1. รับค่า isPremium เพิ่มเข้ามา
-    const { productId, variantId, paymentMethod, locale = "en", whitelistUsername: requestedUsername, isPremium, discountCode, refCode } = await req.json()
+    const { productId, variantId, paymentMethod, locale = "en", whitelistUsername: requestedUsername, isPremium, discountCode, refCode, fromStore } = await req.json()
 
     const whitelistUsername = typeof requestedUsername === "string" ? requestedUsername.trim() : ""
 
@@ -242,7 +244,11 @@ export async function POST(req: Request) {
       basePrice = basePrice - basePrice * (discountPct / 100)
     }
 
-    assertBundleQuote(session.user,product.id,variant?.id || "",variant?.duration_type === "permanent" ? null : variant?.duration_days ?? null,basePrice,product.type)
+    assertBundleQuote(session.user,product.id,variant?.id || "",variant?.duration_type === "permanent" ? null : variant?.duration_days ?? null,basePrice,product.type,fromStore === true)
+    const quoteBound = isBoundMembershipQuote(session.user, fromStore === true)
+    if (usesFixedMembershipUsd(product, variant, locale, quoteBound)) {
+      basePrice = membershipBasePriceThb(basePrice, product, variant, locale, await getThbToUsdRate(), quoteBound)
+    }
 
     let title = variant ? `${product.name_en} (${variant.label_en})` : product.name_en
 

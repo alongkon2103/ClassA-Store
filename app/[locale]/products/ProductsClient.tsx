@@ -311,6 +311,7 @@ export default function ProductsClient({ initialProducts }: { initialProducts: I
                         price={hasDeal ? (deal as number) : base}
                         oldPrice={hasDeal ? base : null}
                         usdRate={cheapest?.usd_rate}
+                        primaryCurrency={locale === 'en' ? 'USD' : 'THB'}
                         buyLabel={tc("buy_short")}
                         rating={p.rating_avg}
                         reviewCount={p.rating_count}

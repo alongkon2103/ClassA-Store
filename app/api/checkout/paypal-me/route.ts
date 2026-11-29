@@ -1,4 +1,5 @@
 import {currentBundleBuyerRole,assertBundleQuote} from "@/lib/bundleBuyer"
+import { membershipBasePriceThb, usesFixedMembershipUsd, isBoundMembershipQuote } from "@/lib/membershipPricing"
 // PayPal.me checkout — creates a "pay by hand" order whose ONLY identifier is a
 // unique USD amount. Mirrors /api/checkout/paypal for the discount, premium and
 // pending-order-reuse logic, but instead of calling the PayPal API it:
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const { productId, variantId, whitelistUsername: requestedUsername, isPremium, discountCode, refCode } = await req.json()
+    const { productId, variantId, locale = "en", whitelistUsername: requestedUsername, isPremium, discountCode, refCode, fromStore } = await req.json()
 
     const whitelistUsername = typeof requestedUsername === "string" ? requestedUsername.trim() : ""
 
@@ -68,7 +69,10 @@ export async function POST(req: Request) {
       const discountPct = Number(variant.discount_pct)
       basePrice = basePrice - basePrice * (discountPct / 100)
     }
-    assertBundleQuote(session.user,product.id,variant?.id || "",variant?.duration_type === "permanent" ? null : variant?.duration_days ?? null,basePrice,product.type)
+    assertBundleQuote(session.user,product.id,variant?.id || "",variant?.duration_type === "permanent" ? null : variant?.duration_days ?? null,basePrice,product.type,fromStore === true)
+    const quoteBound = isBoundMembershipQuote(session.user, fromStore === true)
+    const membershipRate = usesFixedMembershipUsd(product, variant, locale, quoteBound) ? await getThbToUsdRate() : null
+    basePrice = membershipBasePriceThb(basePrice, product, variant, locale, membershipRate, quoteBound)
 
     let premiumPrice = 0
     if (isPremium) {
@@ -114,7 +118,7 @@ export async function POST(req: Request) {
     //   THB → the customer sends baht directly, so there is nothing to convert;
     //         the unique cent offset is added in satang instead.
     const currency = await getPayPalMeCurrency()
-    const rate = currency === "USD" ? await getThbToUsdRate() : 1
+    const rate = currency === "USD" ? membershipRate ?? await getThbToUsdRate() : 1
     const baseAmount =
       currency === "USD" ? convertThbToUsd(totalThb, rate) : Math.round(totalThb * 100) / 100
     if (!Number.isFinite(baseAmount) || baseAmount <= 0) {

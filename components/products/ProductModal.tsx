@@ -3,6 +3,7 @@ import {formatDisplayMoney,validUsdRate} from "@/lib/displayCurrency"
 
 import { HalloweenSurface } from "@/components/HalloweenPage"
 import { variantLabel } from "@/lib/i18n/locale"
+import { membershipBasePriceThb, usesFixedMembershipUsd, isBoundMembershipQuote } from "@/lib/membershipPricing"
 
 import { useEffect, useState, useCallback, useRef, useId } from "react"
 import { createPortal } from "react-dom"
@@ -265,7 +266,7 @@ interface ProductImage {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export default function ProductModal({ product, onClose, initialVariantId, presentation, initialUsdRate }: any) {
+export default function ProductModal({ product, onClose, initialVariantId, presentation, initialUsdRate, fromStore = false, quoteBound = false }: any) {
   const { data: session } = useSession()
   const router = useRouter()
   const t = useTranslations("ProductModal")
@@ -569,12 +570,16 @@ export default function ProductModal({ product, onClose, initialVariantId, prese
   )
   const discountPct = hasDiscount ? Number(selectedVariant.discount_pct) : 0
   const variantDiscountAmount = hasDiscount ? (variantBasePrice * (discountPct / 100)) : 0
-  const currentBasePrice = variantBasePrice - variantDiscountAmount
+  const boundQuote = quoteBound || isBoundMembershipQuote(session?.user ?? {}, fromStore === true)
+  const fixedMembershipUsd = usesFixedMembershipUsd(product, selectedVariant, locale, boundQuote)
+  const currentBasePrice = fixedMembershipUsd && validUsdRate(usdRate)
+    ? membershipBasePriceThb(variantBasePrice, product, selectedVariant, locale, usdRate, boundQuote)
+    : variantBasePrice - variantDiscountAmount
 
   const currentSubtotal = currentBasePrice + (isPremiumSelected ? premiumAddonPrice : 0)
   const discountAmount = appliedDiscount?.amountOff ?? 0
   const subtotalAfterDiscount = Math.max(0, currentSubtotal - discountAmount)
-  const bundlePaymentUnavailable = isBundle && !paymentConfig[paymentMethod]?.enabled
+  const bundlePaymentUnavailable = isBundle && (!paymentConfig[paymentMethod]?.enabled || (fixedMembershipUsd && !validUsdRate(usdRate)))
   const activeFeePct = bundlePaymentUnavailable ? 0 : paymentConfig[paymentMethod]?.fee_pct ?? 0
   const cardFee = subtotalAfterDiscount * (activeFeePct / 100)
   const totalPrice = subtotalAfterDiscount + cardFee
@@ -710,6 +715,7 @@ export default function ProductModal({ product, onClose, initialVariantId, prese
           variantId: selectedVariant.id,
           paymentMethod,
           locale,
+          fromStore: fromStore === true,
           whitelistUsername: effectiveUsername(),
           isPremium: isBundle ? false : isPremiumSelected,
           discountCode: appliedDiscount?.code || undefined,
@@ -1161,7 +1167,7 @@ export default function ProductModal({ product, onClose, initialVariantId, prese
             </div>
 
             {isPage && <div className={pageStyles.summary}><dl><div><dt>{isTH ? "ค่าสมาชิก" : "Membership"}</dt><dd>{fmtMoney(currentSubtotal)}</dd></div>{discountAmount > 0 && <div><dt>{isTH ? "ส่วนลด" : "Discount"}</dt><dd>−{fmtMoney(discountAmount)}</dd></div>}<div><dt>{isTH ? "ค่าธรรมเนียมชำระเงิน" : "Payment fee"}{activeFeePct > 0 ? ` (${activeFeePct}%)` : ""}</dt><dd>{fmtMoney(cardFee)}</dd></div><div className={pageStyles.total}><dt>{isTH ? "ยอดชำระทั้งหมด" : "Total"}</dt><dd data-testid="checkout-total">{fmtMoney(totalPrice)}</dd></div></dl></div>}
-            {isPage && !isTH && <p className="text-xs text-text-muted">USD amounts are estimates. Card and PromptPay charge in THB; PayPal confirms its currency before payment.</p>}
+            {isPage && !isTH && <p className="text-xs text-text-muted">{fixedMembershipUsd ? 'Membership is $19 before payment fees and discounts. Card and PromptPay settle in THB at the checkout exchange rate; PayPal confirms its currency and final amount before payment.' : 'USD amounts are estimates. Card and PromptPay charge in THB; PayPal confirms its currency before payment.'}</p>}
             {isPage && checkoutError && <div className={pageStyles.error} role="alert">{checkoutError}</div>}
             <button data-testid={isPage ? "checkout-pay" : undefined} disabled={loading || bundlePaymentUnavailable} onClick={handleBuyClick}
               className={isPage ? pageStyles.pay : `pumpkin-button w-full py-4 rounded-xl font-bold text-base transition-all flex items-center justify-center gap-2.5 shadow-[0_4px_24px_rgba(37,99,235,0.3)] hover:shadow-[0_8px_32px_rgba(37,99,235,0.45)] hover:-translate-y-0.5 ${

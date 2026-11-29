@@ -1,4 +1,5 @@
 import {currentBundleBuyerRole,assertBundleQuote} from "@/lib/bundleBuyer"
+import { membershipBasePriceThb, usesFixedMembershipUsd, isBoundMembershipQuote } from "@/lib/membershipPricing"
 // PayPal checkout — mirrors /api/checkout (Stripe) for the discount, premium,
 // and pending-order-reuse paths. Differences:
 //   - amount is converted from THB → USD using a 6h-cached rate
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const { productId, variantId, locale = "en", whitelistUsername: requestedUsername, isPremium, discountCode, refCode } = await req.json()
+    const { productId, variantId, locale = "en", whitelistUsername: requestedUsername, isPremium, discountCode, refCode, fromStore } = await req.json()
 
     const whitelistUsername = typeof requestedUsername === "string" ? requestedUsername.trim() : ""
 
@@ -67,7 +68,10 @@ export async function POST(req: Request) {
       const discountPct = Number(variant.discount_pct)
       basePrice = basePrice - basePrice * (discountPct / 100)
     }
-    assertBundleQuote(session.user,product.id,variant?.id || "",variant?.duration_type === "permanent" ? null : variant?.duration_days ?? null,basePrice,product.type)
+    assertBundleQuote(session.user,product.id,variant?.id || "",variant?.duration_type === "permanent" ? null : variant?.duration_days ?? null,basePrice,product.type,fromStore === true)
+    const quoteBound = isBoundMembershipQuote(session.user, fromStore === true)
+    const membershipRate = usesFixedMembershipUsd(product, variant, locale, quoteBound) ? await getThbToUsdRate() : null
+    basePrice = membershipBasePriceThb(basePrice, product, variant, locale, membershipRate, quoteBound)
 
     let title = variant ? `${product.name_en} (${variant.label_en})` : (product.name_en || "Order")
 
@@ -208,7 +212,7 @@ export async function POST(req: Request) {
     const host = req.headers.get("host")
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || `${protocol}://${host}`
 
-    const rate = await getThbToUsdRate()
+    const rate = membershipRate ?? await getThbToUsdRate()
     const usdAmount = convertThbToUsd(totalThb, rate)
     if (!Number.isFinite(usdAmount) || usdAmount <= 0) {
       return NextResponse.json({ error: "Invalid price calculation" }, { status: 400 })

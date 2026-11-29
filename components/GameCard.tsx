@@ -9,6 +9,7 @@ import { Link } from "@/i18n/routing"
 import { useTranslations } from "next-intl"
 import { getImageUrl } from "@/lib/getImageUrl"
 import { REVIEWS_ENABLED } from "@/lib/reviewConfig"
+import { validUsdRate } from "@/lib/displayCurrency"
 import HalloweenFrame, { HalloweenWeb } from "@/components/HalloweenFrame"
 import halloweenStyles from "@/components/HalloweenFrame.module.css"
 
@@ -24,7 +25,7 @@ const BADGE_CLASS: Record<CardBadge["kind"], string> = {
 export default function GameCard({
   name, description, image, previewVideo, platform, badge,
   price, oldPrice, usdRate, buyLabel, onClick, href, layout = "grid",
-  rating, reviewCount, halloweenIndex,
+  rating, reviewCount, halloweenIndex, primaryCurrency = 'THB',
 }: {
   name: string
   description?: string | null
@@ -45,6 +46,7 @@ export default function GameCard({
   rating?: number | null
   reviewCount?: number | null
   halloweenIndex?: number
+  primaryCurrency?: 'THB' | 'USD'
 }) {
   const tc = useTranslations("Common")
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -68,6 +70,9 @@ export default function GameCard({
   }
 
   const usd = (thb: number) => (usdRate ? ` / ${(thb * usdRate).toFixed(2)}` : "")
+  const usdPrimary = primaryCurrency === 'USD' && validUsdRate(usdRate)
+  const primaryPrice = (thb: number) => usdPrimary ? `$${(thb * usdRate!).toFixed(2)}` : `${primaryCurrency === 'USD' ? 'THB ' : '฿'}${thb.toLocaleString()}`
+  const secondaryPrice = usdPrimary ? ` / ฿${price.toLocaleString()}` : usd(price)
   // ป้ายส่วนลดมุมขวาบน (ตามดีไซน์ .discount-badge) คิดจากราคาเต็ม → ราคาที่ขาย
   const discountPct = oldPrice != null && oldPrice > price ? Math.round((1 - price / oldPrice) * 100) : 0
   const hasRating = (reviewCount ?? 0) > 0 && rating != null
@@ -146,11 +151,11 @@ export default function GameCard({
         <div className={`leading-tight ${isList ? "flex-1 min-w-0 sm:flex-none sm:text-right" : "flex-1 min-w-0"}`}>
           {/* ราคาเต็มอยู่บรรทัดบนของตัวเอง — ถ้าวางบรรทัดเดียวกับราคา+USD จะยาวเกินการ์ดแล้วตกบรรทัด ทำให้การ์ดสูงไม่เท่ากัน */}
           {oldPrice != null && oldPrice > price && (
-            <span className="block text-[0.68rem] text-text-dim line-through font-medium mb-0.5">฿{oldPrice.toLocaleString()}</span>
+            <span data-testid="card-old-price" className="block text-[0.68rem] text-text-dim line-through font-medium mb-0.5">{primaryPrice(oldPrice)}</span>
           )}
-          <span className="block whitespace-nowrap text-[1.05rem] font-extrabold text-text-base tracking-[-0.02em]">
-            <span className="text-[0.78rem] font-semibold">฿</span>{price.toLocaleString()}
-            {usdRate ? <span className="text-[0.66rem] text-text-dim font-medium tracking-normal">{usd(price)}</span> : null}
+          <span className={`${usdPrimary ? 'flex flex-wrap items-baseline gap-x-1' : 'block whitespace-nowrap'} text-[1.05rem] font-extrabold text-text-base tracking-[-0.02em]`}>
+            <span data-testid="card-primary-price">{primaryCurrency === 'USD' ? primaryPrice(price) : <><span className="text-[0.78rem] font-semibold">฿</span>{price.toLocaleString()}</>}</span>
+            {secondaryPrice ? <span data-testid="card-secondary-price" className="text-[0.66rem] text-text-dim font-medium tracking-normal">{secondaryPrice}</span> : null}
           </span>
         </div>
         <span

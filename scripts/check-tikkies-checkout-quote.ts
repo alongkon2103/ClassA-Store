@@ -11,9 +11,17 @@ async function main(){
  assert.throws(()=>assertBundleQuote(user,'membership','month',30,669,'desktop_program'),/bundle_offer_changed/)
  let role='admin',nativeStatus='ACTIVE'
  const db={users:{findUnique:async()=>({role,nativeStatus})}} as never
- assert.equal(await currentBundleBuyerRole(db,user),'admin','only bundle purchase obtains current admin authorization')
- role='user';await assert.rejects(currentBundleBuyerRole(db,user),/bundle_admin_only/)
- role='admin';nativeStatus='KICKED';await assert.rejects(currentBundleBuyerRole(db,user),/bundle_admin_only/)
- console.log('PASS bound checkout quote: exact product, variant, duration, price; current admin role and blocked status')
+ for(role of ['admin','user','partnership','affiliate'])assert.equal(await currentBundleBuyerRole(db,user),role,'Use currently deployed public membership roles')
+ role='unknown';await assert.rejects(currentBundleBuyerRole(db,user),/bundle_account_not_allowed/)
+ role='admin';nativeStatus='KICKED';await assert.rejects(currentBundleBuyerRole(db,user),/bundle_account_not_allowed/)
+ for(const provider of ['google','discord']) {
+  const browserUser={...user,provider}
+  assert.doesNotThrow(()=>assertBundleQuote(browserUser,'membership','month',30,669))
+  assert.throws(()=>assertBundleQuote(browserUser,'membership','month',30,700),/bundle_offer_changed/)
+  assert.doesNotThrow(()=>assertBundleQuote(browserUser,'membership','month',30,700,'bundle',true),'Explicit store pricing is available to a normal account')
+  assert.doesNotThrow(()=>assertBundleQuote(browserUser,'game','permanent',null,999,'desktop_program'),'Old native offers never block ordinary game purchases')
+ }
+ assert.throws(()=>assertBundleQuote(user,'membership','month',30,700,'bundle',true),/bundle_offer_changed/)
+ console.log('PASS bound checkout quote: native/browser offers, explicit store pricing, ordinary games, current buyer roles and blocked status')
 }
 main().catch(error=>{console.error(error);process.exitCode=1})

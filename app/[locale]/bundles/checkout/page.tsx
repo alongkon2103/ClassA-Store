@@ -7,6 +7,7 @@ import BundleCheckout from './BundleCheckout'
 import {bundlePackagePrice} from '@/lib/bundleCatalog'
 import {assertBundleQuote} from '@/lib/bundleBuyer'
 import {checkoutQuote} from '@/lib/tikkiesCheckoutQuote'
+import {isBoundMembershipQuote} from '@/lib/membershipPricing'
 
 export const dynamic='force-dynamic'
 export const metadata={title:'A Class Games + Tikkies',robots:{index:false,follow:false}}
@@ -30,5 +31,5 @@ export default async function Checkout({params,searchParams=Promise.resolve({})}
    bundle={...bundle,product_variants:[variant]}
   }catch{bundle=null}
  }
- return <BundleCheckout bundle={bundle} locale={locale} usdRate={await getThbToUsdRate()}/>
+ return <BundleCheckout bundle={bundle} locale={locale} usdRate={await getThbToUsdRate()} fromStore={from==='store'} quoteBound={isBoundMembershipQuote(session.user,from==='store')}/>
 }
