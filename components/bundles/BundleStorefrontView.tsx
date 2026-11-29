@@ -12,11 +12,9 @@ import type { BundleGame, BundlePackage, StoreBundle } from "@/lib/bundleCatalog
 import { bundlePackagePrice } from "@/lib/bundleCatalog"
 import { getImageUrl } from "@/lib/getImageUrl"
 import styles from "@/app/[locale]/bundles/BundleStorefront.module.css"
+import { TIKKIES_DOWNLOAD_URL as programDownload, TIKKIES_VERSION as programVersion } from "@/lib/tikkiesDownload"
 
 type Copy = ReturnType<typeof bundleCopy>
-const programVersion = "0.9.42"
-// Verified public Windows release; /downloads/release currently returns 404.
-const programDownload = `https://aclassstore.com/downloads/Tikkies-Tools-Setup-${programVersion}.exe`
 
 const name = (item: { name_th: string; name_en: string }, locale: string) => locale === "th" ? item.name_th || item.name_en : item.name_en || item.name_th
 

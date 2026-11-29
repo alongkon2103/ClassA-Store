@@ -14,6 +14,8 @@ import PayPalRetryBanner from "@/components/orders/PayPalRetryBanner"
 import { getImageUrl } from "@/lib/getImageUrl"
 import { requireUser } from "@/lib/requireUser"
 import { parseBundleSnapshot } from "@/lib/bundles"
+import { Download } from "lucide-react"
+import { TIKKIES_DOWNLOAD_URL } from "@/lib/tikkiesDownload"
 
 // Skip the static cache — admin feature toggles must reflect immediately.
 export const dynamic = "force-dynamic"
@@ -170,6 +172,22 @@ export default async function OrderPage({
                                                 {bundle ? (locale === "th" ? "สิทธิ์ของเกมในชุดแสดงอยู่ด้านบน" : "Your included game access is listed above.") : isDesktopProduct ? t("desktop_access_desc") : t("whitelist_access_desc")}
                                             </p>
                                         </div>
+
+                                        {bundle?.tikkiesMembership && (
+                                            <div className="space-y-3">
+                                                <a
+                                                    href={TIKKIES_DOWNLOAD_URL}
+                                                    className="w-full flex items-center justify-center gap-2 bg-accent hover:bg-accent-light text-white font-semibold text-[14px] py-3 px-4 rounded-xl transition"
+                                                    data-testid="membership-program-download"
+                                                >
+                                                    <Download size={18} aria-hidden="true" className="shrink-0" />
+                                                    {locale === "th" ? "ดาวน์โหลด Tikkies สำหรับ Windows" : "Download Tikkies for Windows"}
+                                                </a>
+                                                <p className="text-[13px] text-text-muted leading-relaxed">
+                                                    {locale === "th" ? "ติดตั้งโปรแกรม แล้วเข้าสู่ระบบด้วยบัญชีเดียวกับที่สมัครสมาชิก เพื่อใช้สิทธิ์เกมและฟังก์ชันสมาชิกของคุณ" : "Install the app, then sign in with the same account you used for your membership to access your games and member features."}
+                                                </p>
+                                            </div>
+                                        )}
 
                                         {isDesktopProduct && order.products.download_url && (
                                             <a
