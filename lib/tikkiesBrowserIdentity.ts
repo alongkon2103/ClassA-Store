@@ -3,7 +3,7 @@ import {TikkiesError} from './integrations/tikkies'
 import {checkoutQuote,type CheckoutQuote} from './tikkiesCheckoutQuote'
 
 export type BrowserIdentity={provider:'google'|'discord';providerAccountId:string;name:string|null;image:string|null;verifiedEmail?:string;verifiedAt?:number}
-export type BrowserContext={offer:CheckoutQuote;identity?:BrowserIdentity;identities?:Identity[]}
+export type BrowserContext={offer:CheckoutQuote;identity?:BrowserIdentity;identities?:Identity[];pricing?:'website'}
 export function browserIdentity(value:unknown):BrowserIdentity {
  const data=value as Record<string,unknown>|null
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(key=>!['provider','providerAccountId','name','image','verifiedEmail','verifiedAt'].includes(key)))throw new TikkiesError('invalid_input',400)
@@ -26,7 +26,13 @@ export function assertFreshMailbox(identity:BrowserIdentity,email:string|null,no
 }
 export function browserContext(value:unknown):BrowserContext {
  const data=value as Record<string,unknown>|null
- if(data?.schemaVersion===2)return {offer:checkoutQuote(data.offer),identity:browserIdentity(data.identity),...(data.identities===undefined?{}:{identities:parseIdentities({identities:data.identities})})}
+ if(data?.schemaVersion===2){
+  if(data.pricing!==undefined&&data.pricing!=='website')throw new TikkiesError('invalid_input',400)
+  return {offer:checkoutQuote(data.offer),identity:browserIdentity(data.identity),...(data.identities===undefined?{}:{identities:parseIdentities({identities:data.identities})}),...(data.pricing==='website'?{pricing:'website' as const}:{})}
+ }
  return {offer:checkoutQuote(value)} // Old checkout-only grants retain their original scope.
 }
-export function browserPayload(context:BrowserContext){return context.identity?{schemaVersion:2,offer:context.offer,identity:context.identity,...(context.identities?{identities:context.identities}:{})}:context.offer}
+export function browserPayload(context:BrowserContext){
+ if(context.pricing&&!context.identity)throw new TikkiesError('invalid_input',400)
+ return context.identity?{schemaVersion:2,offer:context.offer,identity:context.identity,...(context.identities?{identities:context.identities}:{}),...(context.pricing?{pricing:context.pricing}:{})}:context.offer
+}

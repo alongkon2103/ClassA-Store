@@ -13,7 +13,7 @@ export async function POST(req:NextRequest){
   const choice=form.get('choice'),nonce=form.get('nonce')||''
   if(!['continue','other'].includes(choice||''))throw new TikkiesError('invalid_input',400)
   const session=await confirmBrowserCheckout(prisma,req.cookies.get(pendingCookie)?.value||'',nonce,choice==='other')
-  const target=choice==='other'?prefix+'/login?callbackUrl='+encodeURIComponent(prefix+'/bundles'):prefix+'/bundles/checkout'
+  const target=choice==='other'?prefix+'/login?callbackUrl='+encodeURIComponent(prefix+'/bundles'):prefix+'/bundles/checkout'+(session&&'useStorePricing' in session&&session.useStorePricing?'?from=store':'')
   const response=NextResponse.redirect(new URL(target,checkoutSite()),{status:303,headers:privateHeaders})
   response.cookies.set(pendingCookie,'',{httpOnly:true,secure:true,sameSite:'lax',path:'/',maxAge:0})
   if(session)setWebsiteSessionCookie(req,response,session.token,session.maxAge)

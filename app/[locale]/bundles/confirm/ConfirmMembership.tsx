@@ -3,7 +3,7 @@ import {formatDisplayMoney} from '@/lib/displayCurrency'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowRight,Check,LoaderCircle,UserRound,ArrowLeft,ShieldCheck} from 'lucide-react'
 
-type Preview={account:{name:string|null;email:string|null;image:string|null;provider?:'google'|'discord'};offer:{priceTHB:number;days:number|null};nonce:string}
+type Preview={account:{name:string|null;email:string|null;image:string|null;provider?:'google'|'discord'};offer:{priceTHB:number;days:number|null};nonce:string;priceUSD?:number}
 async function loadConfirmation(previous:Promise<Preview>|null):Promise<Preview>{
  const url=new URL(window.location.href),ticket=new URLSearchParams(url.hash.slice(1)).get('ticket')
  window.history.replaceState(null,'',url.pathname+url.search)
@@ -36,6 +36,7 @@ export default function ConfirmMembership({locale,usdRate}:{locale:string;usdRat
  const avatar=preview?.account.image?.startsWith('https://')?preview.account.image:null
  const title=error?(th?'เปิดหน้าสมัครสมาชิกอีกครั้ง':'Reopen membership checkout'):(th?'ใช้บัญชีนี้ดำเนินการต่อใช่ไหม?':'Continue with this account?')
  const providerName=preview?.account.provider==='google'?'Google':preview?.account.provider==='discord'?'Discord':null
+ const fixedUsd=!th&&typeof preview?.priceUSD==='number'&&Number.isFinite(preview.priceUSD)&&preview.priceUSD>0
  return <main className="min-h-screen bg-bg-base px-5 py-12 text-text-base sm:py-20">
   <div className="mx-auto max-w-lg">
    <a href={th?'/th':'/en'} className="inline-flex items-center gap-2 text-sm font-semibold text-text-muted"><span className="text-accent">ClassA-Store</span><span aria-hidden="true">/</span>Tikkies</a>
@@ -54,7 +55,7 @@ export default function ConfirmMembership({locale,usdRate}:{locale:string;usdRat
        {avatar?<img src={avatar} alt="" referrerPolicy="no-referrer" className="h-12 w-12 shrink-0 rounded-full object-cover"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent"><UserRound size={23}/></span>}
        <div className="min-w-0"><p className="break-words font-semibold">{preview.account.name||preview.account.email}</p><p className="mt-1 break-all text-sm text-text-muted">{preview.account.email}</p>{providerName&&<p className="mt-1 text-xs text-text-muted">{th?'เข้าสู่ระบบด้วย ':'Signed in with '}{providerName}</p>}</div>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm"><span className="text-text-muted">A Class Games + Tikkies{preview.offer.days?' · '+preview.offer.days+(th?' วัน':' days'):''}</span><span className="font-semibold">{formatDisplayMoney(preview.offer.priceTHB,locale,usdRate)}</span></div>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm"><span className="text-text-muted">A Class Games + Tikkies{preview.offer.days?' · '+preview.offer.days+(th?' วัน':' days'):''}</span><span className="text-right"><strong className="font-semibold" data-testid="confirmation-price">{fixedUsd?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(preview.priceUSD)):formatDisplayMoney(preview.offer.priceTHB,locale,usdRate)}</strong>{fixedUsd&&<small className="mt-1 block text-xs font-normal text-text-muted">Before payment fees</small>}</span></div>
       <form action="/api/tikkies/checkout/browser/confirm" method="post" onSubmit={beforeSubmit} className="mt-7">
        <input type="hidden" name="nonce" value={preview.nonce}/><input type="hidden" name="locale" value={th?'th':'en'}/><input type="hidden" name="choice" value="continue"/>
        <button disabled={busy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-on-accent transition hover:brightness-110 disabled:opacity-60">{busy?<LoaderCircle size={18} className="animate-spin"/>:<Check size={18}/>}<span>{busy?(th?'กำลังเปิดหน้าชำระเงิน…':'Opening checkout…'):(th?'ใช้บัญชีนี้และไปชำระเงิน':'Continue with this account')}</span>{!busy&&<ArrowRight size={17}/>}</button>
