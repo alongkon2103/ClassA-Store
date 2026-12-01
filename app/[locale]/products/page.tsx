@@ -5,6 +5,9 @@ import { getThbToUsdRate } from "@/lib/paypal"
 import { withLiveMinimums, planAvailable, toPlanRows } from "@/lib/maki"
 import { categorySelect, visibleCategory } from "@/lib/gameCategories"
 import { setRequestLocale } from "next-intl/server";
+import { readStoreMembership } from "@/lib/storeMembership"
+import { bundlePackagePrice } from "@/lib/bundleCatalog"
+import { isMonthlyGameVariant, membershipBasePriceThb } from "@/lib/membershipPricing"
 
 // ISR cache the catalog page for 60s. Stock counts may be slightly stale, but
 // per-variant stock is re-checked on the ProductModal/checkout step.
@@ -44,6 +47,8 @@ export default async function Page({
     // Our THB→USD rate (same cached rate the modal/checkout use) so the card can
     // show "฿850 / $X". Partner games carry their OWN rate instead (see below).
     const ourRate = await getThbToUsdRate()
+    const membership = await readStoreMembership()
+    const membershipGameIds = new Set(membership?.games.map(game => game.id) ?? [])
 
     // คะแนนรีวิวจริงต่อสินค้า (เฉลี่ย + จำนวน) สำหรับดาวบนการ์ด
     const ratingRows = await prisma.product_reviews.groupBy({
@@ -54,16 +59,22 @@ export default async function Page({
     // Strikethrough preview prices are computed CLIENT-side (per shopper, via
     // useAutoDiscounts) so each user sees the best code THEY can still use —
     // the server render is shared/ISR-cached and can't be personalised.
-    const safeProducts = products.map((p) => ({
+    const safeProducts = products.map((p) => {
+      const variants = p.product_variants.filter(v => !(membershipGameIds.has(p.id) && isMonthlyGameVariant(v)))
+      const membershipOnly = membershipGameIds.has(p.id) && !variants.some(v => v.variant_type !== 'premium')
+      return {
         ...p,
-        price: Number(p.price),
+        price: membershipOnly && membership ? membershipBasePriceThb(bundlePackagePrice(membership,membership.product_variants[0]),membership,membership.product_variants[0],locale,ourRate) : Number(p.price),
+        membership_only: membershipOnly,
+        has_membership: membershipGameIds.has(p.id),
+        usd_rate: ourRate,
         commission_pct: Number(p.commission_pct ?? 0),
         is_partner: false,
         category: visibleCategory(p.category),
         rating_avg: ratings.get(p.id)?.avg ?? null,
         rating_count: ratings.get(p.id)?.count ?? 0,
 
-        product_variants: p.product_variants.map((v) => ({
+        product_variants: variants.map((v) => ({
             ...v,
             price: Number(v.price),
             premium_addon_price: Number(v.premium_addon_price ?? 0),
@@ -71,7 +82,8 @@ export default async function Page({
             stock: v._count.game_keys, // stock per variant
             usd_rate: ourRate, // THB × usd_rate = USD (rate fixed; THB may change with auto-discount)
         })),
-    }))
+      }
+    })
 
     // Partner games (external, synced from a partner's affiliate API). Shown in
     // the SAME grid but they open a separate modal and the buy button links out

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react"
 import ImageCarousel from "@/components/products/ImageCarousel"
 import { useLocale, useTranslations } from "next-intl"
 import { AnimatePresence } from "framer-motion"
-import { Link } from "@/i18n/routing"
+import { Link, getPathname } from "@/i18n/routing"
 import Navbar from "@/components/Navbar"
 import Footer from "@/components/home/Footer"
 import ProductReviews from "@/components/products/ProductReviews"
@@ -18,6 +18,7 @@ import MakiBuyModal, { type MakiBuyPlan } from "@/components/products/MakiBuyMod
 import { getImageUrl } from "@/lib/getImageUrl"
 import { useAutoDiscounts } from "@/lib/useAutoDiscounts"
 import { productDisplayPrice } from "@/lib/productPrice"
+import { isMonthlyGameVariant } from "@/lib/membershipPricing"
 import { REVIEWS_ENABLED } from "@/lib/reviewConfig"
 import HalloweenFrame, { HalloweenWeb } from "@/components/HalloweenFrame"
 
@@ -50,7 +51,7 @@ type Product = {
   product_variants: Variant[]
   category?: CategoryLabel | null // หมวดหมู่เกม (ซ่อน/ไม่มี = null) → ชิปประเภท + breadcrumb
 }
-type Related = { slug: string; name_th: string; name_en: string; image: string | null; min_price: number }
+type Related = { slug: string; name_th: string; name_en: string; image: string | null; min_price: number | null; membershipPriceLabel?: string }
 
 const baht = (n: number) => `฿${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 const pct = (was: number, now: number) => (was > 0 ? Math.round(((was - now) / was) * 100) : 0)
@@ -69,7 +70,7 @@ const HIGHLIGHTS: { key: string; icon: React.ReactNode }[] = [
 export type MakiPageInfo = { partnerName: string; plans: MakiBuyPlan[]; hasPreset: boolean; showBadge: boolean }
 
 export default function ProductPageClient({
-  product, related, usdRate, reviewSummary, functions = [], features = [], pointsPerBaht = null, maki = null
+  product, related, usdRate, reviewSummary, functions = [], features = [], pointsPerBaht = null, maki = null, membership = null
 }: {
   product: Product
   related: Related[]
@@ -79,12 +80,14 @@ export default function ProductPageClient({
   features?: { id: string; text_th: string; text_en: string | null }[]
   pointsPerBaht?: number | null // อัตรา AC Points ต่อบาท (null = ระบบแต้มปิด) — โชว์แต้มต่อแพ็กเกจและตรงปุ่มซื้อ
   maki?: MakiPageInfo | null
+  membership?: { priceLabel: string } | null
 }) {
   const t = useTranslations("ProductPage")
   const tc = useTranslations("Common")
   const tr = useTranslations("Reviews")
   const tFaq = useTranslations("Faq")
   const locale = useLocale()
+  const membershipHref = getPathname({ href: '/bundles?view=membership', locale })
   const isTH = locale === "th"
   const priceLabel = (thb: number, feePct = maki ? 0 : 6) =>
     isTH ? baht(thb) : `$${productDisplayPrice(thb, locale, usdRate, feePct).toFixed(2)}`
@@ -116,8 +119,8 @@ export default function ProductPageClient({
   const images = product.product_images.length > 0 ? product.product_images : [{ url: "/placeholder.png" }]
 
   const displayVariants = useMemo(
-    () => product.product_variants.filter((v) => v.is_active !== false && v.variant_type !== "premium"),
-    [product.product_variants],
+    () => product.product_variants.filter((v) => v.is_active !== false && v.variant_type !== "premium" && !(membership && !maki && isMonthlyGameVariant(v))),
+    [product.product_variants, membership, maki],
   )
 
   // Lowest live price for the headline + sticky bar (with best discount applied).
@@ -317,15 +320,21 @@ export default function ProductPageClient({
 
 
               {/* เลือกแพ็กเกจ */}
-              {displayVariants.length > 0 && (
+              {(displayVariants.length > 0 || membership) && (
                 <div>
                   <h3 className="text-base font-extrabold mb-3.5">{t("options")}</h3>
-                  <div className={`grid rounded-xl overflow-hidden border-2 border-border-soft mb-4 ${displayVariants.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <div className={`grid rounded-xl overflow-hidden border-2 border-border-soft mb-4 ${displayVariants.length + (membership ? 1 : 0) > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                    {membership && <a href={membershipHref} data-testid="monthly-membership-link" className="flex flex-col items-center justify-center border-r border-border-soft bg-accent/[0.06] px-3 py-[18px] text-center transition-colors hover:bg-accent/[0.14] focus-visible:outline-2 focus-visible:outline-accent">
+                      <span className="mb-0.5 text-[0.88rem] font-bold">{isTH ? 'สมาชิกรายเดือน' : 'Monthly membership'}</span>
+                      <span className="text-[1.3rem] font-black tracking-tight text-accent-lighter">{membership.priceLabel}</span>
+                      <span className="mt-1 text-[0.65rem] text-text-dim">{isTH ? 'ก่อนค่าธรรมเนียมชำระเงิน' : 'Before payment fees'}</span>
+                      <span className="mt-1 text-[0.68rem] text-text-muted">{isTH ? 'ครบทุกเกม + Tikkies · ดูแพ็กเกจ →' : 'All games + Tikkies · View plan →'}</span>
+                    </a>}
                     {priced.map(({ v, price, discounted }, i) => {
                       const on = v.id === pkgId
                       return (
                         <button key={v.id} onClick={() => setPkgId(v.id)}
-                          className={`flex flex-col items-center py-[18px] px-4 text-center transition-colors ${on ? "bg-accent/[0.08]" : "bg-bg-card hover:bg-white/[0.02]"} ${i === 0 && displayVariants.length > 1 ? "border-r border-border-soft" : ""}`}>
+                          className={`flex flex-col items-center py-[18px] px-4 text-center transition-colors ${on ? "bg-accent/[0.08]" : "bg-bg-card hover:bg-white/[0.02]"} ${i === 0 && displayVariants.length > 1 && !membership ? "border-r border-border-soft" : ""}`}>
                           <div className="text-[0.88rem] font-bold mb-0.5 flex items-center justify-center gap-2 flex-wrap">
                             {variantLabel(v, locale)}
                             {discounted != null && (
@@ -344,8 +353,8 @@ export default function ProductPageClient({
                     })}
                   </div>
 
-                  {!isTH && !maki && (
-                    <p className="mb-3 text-xs text-text-dim">{t("price_includes_card_fee")}</p>
+                  {!isTH && !maki && displayVariants.length > 0 && (
+                    <p className="mb-3 text-xs text-text-dim">{membership ? 'Permanent game prices include the 6% card fee.' : t("price_includes_card_fee")}</p>
                   )}
 
                   {/* AC Points ของแพ็กเกจที่เลือก — คิดจากราคาเกมหลังส่วนลด ไม่รวมค่าธรรมเนียม */}
@@ -356,7 +365,7 @@ export default function ProductPageClient({
                       <span className="text-text-dim">· {t("points_note")}</span>
                     </p>
                   )}
-                  <button onClick={() => setBuyOpen(true)}
+                  {selectedPriced && <button onClick={() => setBuyOpen(true)}
                     className="pumpkin-button w-full py-4 rounded-xl text-white text-base font-bold flex items-center justify-center gap-2.5 hover:-translate-y-0.5 transition-all shadow-[0_4px_24px_rgba(37,99,235,0.3)] hover:shadow-[0_8px_32px_rgba(37,99,235,0.45)] mt-1 bg-gradient-to-r from-accent to-accent-light">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" />
@@ -364,7 +373,7 @@ export default function ProductPageClient({
                     </svg>
                     {tc("buy_now")}
                     {selectedPriced && <span className="opacity-80 font-semibold">· {priceLabel(selectedPriced.discounted ?? selectedPriced.price)}</span>}
-                  </button>
+                  </button>}
                   {maki && (
                     <div className="mt-3 text-[0.75rem] text-text-dim leading-relaxed space-y-1">
                       <p>{t("partner_delivery_note")}</p>
@@ -467,8 +476,8 @@ export default function ProductPageClient({
                         </div>
                         <div className="flex-1 flex flex-col justify-center min-w-0">
                           <h4 className="text-[0.82rem] font-bold mb-0.5 truncate">{isTH ? r.name_th : r.name_en}</h4>
-                          <div className="text-[0.68rem] text-text-dim mb-1">{t("from")}</div>
-                          <div className="text-sm font-extrabold text-accent-lighter">{priceLabel(r.min_price, 6)}</div>
+                          <div className="text-[0.68rem] text-text-dim mb-1">{r.membershipPriceLabel ? (isTH ? 'สมาชิกรายเดือน' : 'Monthly membership') : t("from")}</div>
+                          <div className="text-sm font-extrabold text-accent-lighter">{r.membershipPriceLabel ?? (r.min_price !== null ? priceLabel(r.min_price, 6) : '—')}</div>
                         </div>
                       </Link>
                     ))}
@@ -483,7 +492,7 @@ export default function ProductPageClient({
       <Footer halloween />
 
       {/* แถบซื้อติดล่างจอ (มือถือ) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-bg-surface/95 backdrop-blur border-t border-border-soft px-4 py-3 flex items-center gap-3">
+      {displayVariants.length > 0 ? <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-bg-surface/95 backdrop-blur border-t border-border-soft px-4 py-3 flex items-center gap-3">
         <div className="flex-1 min-w-0">
           <p className="text-[11px] text-text-dim">{t("from")}</p>
           <p className="text-[17px] font-bold text-accent-light leading-none">{priceLabel(headlineNow)}</p>
@@ -492,7 +501,7 @@ export default function ProductPageClient({
           className="pumpkin-button flex-1 py-3 rounded-xl text-white font-bold text-[15px] active:scale-[0.98] transition-all bg-gradient-to-r from-accent to-accent-light">
           {tc("buy_now")}
         </button>
-      </div>
+      </div> : membership && <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border-soft bg-bg-surface/95 px-4 py-3"><a href={membershipHref} className="flex items-center justify-center gap-3 rounded-xl bg-accent px-4 py-3 font-bold text-on-accent">{isTH ? 'ดูสมาชิกรายเดือน' : 'View monthly membership'} · {membership.priceLabel}</a></div>}
 
       {/* ขั้นตอนซื้อใช้ modal เดิม ไม่ทำ checkout ซ้ำ */}
       <AnimatePresence>
@@ -505,7 +514,7 @@ export default function ProductPageClient({
             onClose={() => setBuyOpen(false)}
           />
         ) : (
-          <ProductModal product={product} initialVariantId={pkgId ?? undefined} onClose={() => setBuyOpen(false)} />
+          <ProductModal product={membership ? {...product,product_variants:product.product_variants.filter(v=>!isMonthlyGameVariant(v))} : product} initialVariantId={pkgId ?? undefined} onClose={() => setBuyOpen(false)} />
         ))}
       </AnimatePresence>
     </HalloweenPage>

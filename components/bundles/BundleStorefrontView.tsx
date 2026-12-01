@@ -65,9 +65,9 @@ function HeroGameShowcase({games,locale,copy,fullAccess}:{games:BundleGame[];loc
   </div>
 }
 
-function MembershipPlan({ bundle, copy, onJoin,locale,usdRate }: { bundle: StoreBundle; copy: Copy;locale:string;usdRate?:number; onJoin: (bundle: StoreBundle, variant: BundlePackage) => void }) {
+function MembershipPlan({ bundle, copy, onJoin,locale,usdRate,highlighted }: { bundle: StoreBundle; copy: Copy;locale:string;usdRate?:number; highlighted?:boolean; onJoin: (bundle: StoreBundle, variant: BundlePackage) => void }) {
   const variant = bundle.product_variants[0]
-  return <article className="flex min-w-0 flex-col rounded-[14px] border-2 border-accent bg-bg-card p-6 sm:p-8" data-testid="membership-plan">
+  return <article id="membership-plan" tabIndex={-1} className={`${styles.membershipPlan} ${highlighted ? styles.membershipHighlighted : ''} flex min-w-0 flex-col rounded-[14px] border-2 border-accent bg-bg-card p-6 sm:p-8`} data-testid="membership-plan" data-highlighted={highlighted || undefined}>
     <div className="mb-3 flex items-center justify-between gap-3"><h3 className="text-[1.2rem] font-extrabold">{copy.membershipName}</h3><span className="shrink-0 rounded-md bg-accent/10 px-2.5 py-1 text-[0.7rem] font-bold text-accent-light">{copy.monthly}</span></div>
     <p className="text-[0.82rem] leading-relaxed text-text-muted">{copy.memberDescription}</p>
     <div className="mb-6 mt-6 flex flex-wrap items-baseline gap-x-2"><strong className="text-[3rem] font-extrabold leading-none tracking-[-0.03em] text-accent-light tabular-nums" data-testid="membership-price">{membershipPriceLabel(bundlePackagePrice(bundle, variant),bundle,variant,locale,usdRate)}</strong><span className="text-[0.85rem] text-text-muted" data-testid="membership-period">/ {variant.duration_days} {copy.days}</span></div>
@@ -76,7 +76,7 @@ function MembershipPlan({ bundle, copy, onJoin,locale,usdRate }: { bundle: Store
   </article>
 }
 
-export default function BundleStorefrontView({ bundles, locale, onJoin, notice, children,usdRate }: { bundles: StoreBundle[]; locale: string;usdRate?:number; onJoin: (bundle: StoreBundle, variant: BundlePackage) => void; notice?: ReactNode; children?: ReactNode }) {
+export default function BundleStorefrontView({ bundles, locale, onJoin, notice, children,usdRate,highlightMembership }: { bundles: StoreBundle[]; locale: string;usdRate?:number; highlightMembership?:boolean; onJoin: (bundle: StoreBundle, variant: BundlePackage) => void; notice?: ReactNode; children?: ReactNode }) {
   const copy = bundleCopy(locale)
   const games = Array.from(new Map(bundles.flatMap(bundle => bundle.games).map(game => [game.id, game])).values())
   const startingBundle = bundles.reduce<StoreBundle | null>((best, bundle) => !best || bundlePackagePrice(bundle, bundle.product_variants[0]) < bundlePackagePrice(best, best.product_variants[0]) ? bundle : best, null)
@@ -123,7 +123,7 @@ export default function BundleStorefrontView({ bundles, locale, onJoin, notice, 
               <p className="mt-4 border-t border-border-soft pt-4 text-[0.72rem] leading-relaxed text-text-dim">{copy.freeFoot}</p>
               <div className="mt-auto pt-8"><a href={programDownload} className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-border-light bg-bg-surface px-5 py-3.5 text-[0.9rem] font-bold transition-colors hover:border-accent hover:text-accent-light" data-testid="program-download"><Download size={17} />{copy.downloadFree}</a><p className="mt-3 text-center text-[0.65rem] text-text-dim">{copy.downloadHint} · v{programVersion}</p></div>
             </article>
-            {bundles.length ? bundles.map(bundle => <MembershipPlan key={bundle.id} bundle={bundle} copy={copy} onJoin={onJoin} locale={locale} usdRate={usdRate} />) : <div className="rounded-[14px] border border-border-soft bg-bg-card px-6 py-12 text-center"><Package size={32} className="mx-auto mb-4 text-text-dim" /><h3 className="font-bold">{copy.emptyTitle}</h3><p className="mx-auto mb-5 mt-2 max-w-lg text-sm text-text-muted">{copy.emptyText}</p><Link href="/products" className="text-sm font-semibold text-accent-light">{copy.emptyButton} →</Link></div>}
+            {bundles.length ? bundles.map(bundle => <MembershipPlan key={bundle.id} bundle={bundle} copy={copy} onJoin={onJoin} locale={locale} usdRate={usdRate} highlighted={highlightMembership} />) : <div className="rounded-[14px] border border-border-soft bg-bg-card px-6 py-12 text-center"><Package size={32} className="mx-auto mb-4 text-text-dim" /><h3 className="font-bold">{copy.emptyTitle}</h3><p className="mx-auto mb-5 mt-2 max-w-lg text-sm text-text-muted">{copy.emptyText}</p><Link href="/products" className="text-sm font-semibold text-accent-light">{copy.emptyButton} →</Link></div>}
           </div>
           {bundles.length > 0 && <p className="mt-4 text-[0.75rem] leading-relaxed text-text-muted">{copy.usageNote}</p>}
         </section>

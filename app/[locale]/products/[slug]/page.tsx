@@ -19,6 +19,9 @@ import { withLiveMinimums, planAvailable } from "@/lib/maki"
 import { categorySelect, visibleCategory } from "@/lib/gameCategories"
 import { getThbToUsdRate } from "@/lib/paypal"
 import { productDisplayPrice } from "@/lib/productPrice"
+import { readStoreMembership } from "@/lib/storeMembership"
+import { bundlePackagePrice } from "@/lib/bundleCatalog"
+import { isMonthlyGameVariant, membershipPriceLabel } from "@/lib/membershipPricing"
 
 export const revalidate = 60
 
@@ -123,6 +126,8 @@ export default async function Page({ params }: Params) {
   const { locale, slug } = await params
   setRequestLocale(locale)
   const usdRate = locale === "th" ? 1 : await getThbToUsdRate()
+  const membership = await readStoreMembership()
+  const membershipGameIds = new Set(membership?.games.map(game => game.id) ?? [])
 
   const product = await getProduct(slug)
   if (!product) {
@@ -136,15 +141,18 @@ export default async function Page({ params }: Params) {
         take: 4,
         include: {
           product_images: { orderBy: { sort_order: "asc" }, take: 1 },
-          product_variants: { where: { is_active: true }, select: { price: true, variant_type: true } },
+          product_variants: { where: { is_active: true }, select: { price: true, variant_type: true, duration_type: true, duration_days: true } },
         },
       }),
       getPointsConfig(),
       prisma.product_reviews.aggregate({ where: { partner_product_id: pp.id }, _avg: { rating: true }, _count: { _all: true } }),
     ])
     const related = relatedRaw.map((p) => {
-      const prices = p.product_variants.filter((v) => v.variant_type !== "premium").map((v) => Number(v.price))
-      return { slug: p.slug, name_th: p.name_th, name_en: p.name_en, image: p.product_images[0]?.url ?? null, min_price: prices.length ? Math.min(...prices) : Number(p.price) }
+      const included = membershipGameIds.has(p.id)
+      const prices = p.product_variants.filter((v) => v.variant_type !== "premium" && !(included && isMonthlyGameVariant(v))).map((v) => Number(v.price))
+      return { slug: p.slug, name_th: p.name_th, name_en: p.name_en, image: p.product_images[0]?.url ?? null,
+        min_price: prices.length ? Math.min(...prices) : included ? null : Number(p.price),
+        membershipPriceLabel: included && !prices.length && membership ? membershipPriceLabel(bundlePackagePrice(membership,membership.product_variants[0]),membership,membership.product_variants[0],locale,usdRate) : undefined }
     })
     // หน้าเกม Maki = คอมโพเนนต์เดียวกับเกมเรา (รีวิว กดใจ รายการโปรด แชร์ FAQ สินค้าอื่น) + โหมด maki ตอนซื้อ
     const images = Array.isArray(pp.images) ? (pp.images as string[]) : []
@@ -188,9 +196,13 @@ export default async function Page({ params }: Params) {
     take: 4,
     include: {
       product_images: { orderBy: { sort_order: "asc" }, take: 1 },
-      product_variants: { where: { is_active: true }, select: { price: true, variant_type: true } },
+      product_variants: { where: { is_active: true }, select: { price: true, variant_type: true, duration_type: true, duration_days: true } },
     },
   })
+
+  const membershipOffer = membership && membershipGameIds.has(product.id)
+    ? { priceLabel: membershipPriceLabel(bundlePackagePrice(membership, membership.product_variants[0]),membership,membership.product_variants[0],locale,usdRate) }
+    : null
 
   // Number-convert every Decimal before it crosses to the Client Component.
   const safeProduct = {
@@ -201,7 +213,7 @@ export default async function Page({ params }: Params) {
     commission_pct: Number(product.commission_pct ?? 0),
     created_at: product.created_at?.toISOString() ?? null,
     updated_at: product.updated_at?.toISOString() ?? null,
-    product_variants: product.product_variants.map((v) => ({
+    product_variants: product.product_variants.filter(v => !(membershipOffer && isMonthlyGameVariant(v))).map((v) => ({
       ...v,
       price: Number(v.price),
       premium_addon_price: Number(v.premium_addon_price ?? 0),
@@ -213,13 +225,14 @@ export default async function Page({ params }: Params) {
   }
 
   const related = relatedRaw.map((p) => {
-    const prices = p.product_variants.filter((v) => v.variant_type !== "premium").map((v) => Number(v.price))
+    const prices = p.product_variants.filter((v) => v.variant_type !== "premium" && !(membershipGameIds.has(p.id) && isMonthlyGameVariant(v))).map((v) => Number(v.price))
     return {
       slug: p.slug,
       name_th: p.name_th,
       name_en: p.name_en,
       image: p.product_images[0]?.url ?? null,
-      min_price: prices.length ? Math.min(...prices) : Number(p.price),
+      min_price: prices.length ? Math.min(...prices) : membershipGameIds.has(p.id) ? null : Number(p.price),
+      membershipPriceLabel: !prices.length && membershipGameIds.has(p.id) && membership ? membershipPriceLabel(bundlePackagePrice(membership,membership.product_variants[0]),membership,membership.product_variants[0],locale,usdRate) : undefined,
     }
   })
 
@@ -261,19 +274,19 @@ export default async function Page({ params }: Params) {
     name,
     description: toPlainText(isTH ? (product.description_th || product.description_en) : (product.description_en || product.description_th), 300),
     ...(product.product_images[0]?.url ? { image: absUrl(product.product_images[0].url) } : {}),
-    offers: {
+    offers: variantPrices.length ? {
       "@type": "Offer",
       priceCurrency: isTH ? "THB" : "USD",
       price: productDisplayPrice(lowPrice, locale, usdRate),
       availability: "https://schema.org/InStock",
       url: `${APP_URL}${isTH ? "/th" : ""}/products/${product.slug}`,
-    },
+    } : undefined,
   }
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <ProductPageClient product={safeProduct} related={related} usdRate={usdRate} reviewSummary={reviewSummary} functions={functions} features={features} pointsPerBaht={pointsPerBaht} />
+      <ProductPageClient product={safeProduct} related={related} usdRate={usdRate} reviewSummary={reviewSummary} functions={functions} features={features} pointsPerBaht={pointsPerBaht} membership={membershipOffer} />
     </>
   )
 }

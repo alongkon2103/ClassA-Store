@@ -5,6 +5,10 @@ type MembershipVariant = { duration_type?: string | null; duration_days?: number
 
 export const MEMBERSHIP_USD_PRICE = 19
 
+export function isMonthlyGameVariant(variant: MembershipVariant) {
+  return variant.variant_type !== 'premium' && variant.duration_type !== 'permanent' && variant.duration_days === 30
+}
+
 export function isBoundMembershipQuote(user: { provider?: string; checkoutOffer?: unknown }, fromStore = false) {
   return user.provider === 'tikkies-checkout' || Boolean(user.checkoutOffer && !fromStore)
 }

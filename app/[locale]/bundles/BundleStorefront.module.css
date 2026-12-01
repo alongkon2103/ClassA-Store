@@ -41,3 +41,17 @@
 @media (max-width: 479px) { .heroScene { height: 360px; } .previewFrame { left: 29%; width: 70%; padding: 6px; border-radius: 20px; transform: rotate(4deg); } .previewMedia { border-radius: 12px; } .previewTopbar { height: 28px; font-size: .65rem; } .sceneCoverLeft { top: 28px; left: 2%; width: 38%; } .sceneCoverRight { right: -4%; bottom: 48px; width: 36%; } .sceneNoteTop { top: 72px; left: -4px; } .sceneNoteBottom { bottom: 64px; left: 0; } .sceneNoteTop,.sceneNoteBottom { gap: 8px; padding: 8px 12px; } .sceneNoteTop strong,.sceneNoteBottom strong { font-size: .72rem; } .sceneNoteIcon { width: 28px; height: 28px; } .sceneNoteIcon > svg { width: 16px; height: 16px; } }
 @media (max-width: 389px) { .hero { padding: 24px; } .heroScene { height: 340px; } .sceneNoteBottom { bottom: 56px; } }
 @media (prefers-reduced-motion: reduce) { .gameArtwork > img { transition: none; } }
+.membershipPlan {
+  scroll-margin-top: 104px;
+}
+.membershipHighlighted {
+  animation: membershipArrival 3s ease-out;
+}
+.membershipPlan:focus-visible { outline: 2px solid var(--color-accent-lighter); outline-offset: 4px; }
+@keyframes membershipArrival {
+  0%, 35% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-accent) 32%, transparent); border-color: var(--color-accent-lighter); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .membershipHighlighted { animation: none; outline: 3px solid var(--color-accent-light); outline-offset: 4px; }
+}

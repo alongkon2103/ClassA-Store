@@ -10,10 +10,11 @@ import { useEffect, useMemo, useState } from "react"
 import ProductModal from "@/components/products/ProductModal"
 import PartnerModal from "@/components/products/PartnerModal"
 import GameCard from "@/components/GameCard"
+import { shopStartingPrice, standaloneShopVariants } from "@/lib/shopPrices"
 import { categoryName } from "@/lib/gameCategories"
 import Navbar from "@/components/Navbar"
 import Footer from "@/components/home/Footer"
-import { Link } from "@/i18n/routing"
+import { Link, useRouter } from "@/i18n/routing"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { useLocale, useTranslations } from "next-intl"
 import { useSearchParams } from "next/navigation"
@@ -43,12 +44,7 @@ function plain(html: string | null | undefined, max = 90) {
 
 /** ราคาที่ใช้แสดง/กรอง = variant ที่ถูกที่สุด (ราคาหลังลดถ้ามี) */
 function itemPrice(it: Item): number {
-  const vs: any[] = it.product_variants ?? []
-  if (!vs.length) return Number(it.price ?? 0)
-  return vs.reduce((min, v) => {
-    const p = Number(v.discounted_price ?? v.price ?? 0)
-    return p > 0 && p < min ? p : min
-  }, Infinity as number) || Number(it.price ?? 0)
+  return shopStartingPrice(it)
 }
 
 export default function ProductsClient({ initialProducts }: { initialProducts: Item[] }) {
@@ -59,6 +55,7 @@ export default function ProductsClient({ initialProducts }: { initialProducts: I
   const locale = useLocale()
   const isTH = locale === "th"
   const searchParams = useSearchParams()
+  const router = useRouter()
   const { bestDiscountedPrice, bestMakiPrice } = useAutoDiscounts()
 
   const [selected, setSelected] = useState<Item | null>(null)
@@ -68,14 +65,18 @@ export default function ProductsClient({ initialProducts }: { initialProducts: I
   const [sort, setSort] = useState<"latest" | "price_asc" | "price_desc" | "name">("latest")
   const [view, setView] = useState<"grid" | "list">("grid")
 
-  // เปิด modal อัตโนมัติเมื่อเข้ามาด้วยลิงก์ ?slug=
+  // Included games use the full detail page so legacy links also show membership.
   useEffect(() => {
     const slug = searchParams?.get("slug")
     if (slug) {
       const found = initialProducts.find((p) => p.slug === slug)
-      if (found) setSelected(found)
+      if (found?.has_membership && !found.is_partner) {
+        const query = new URLSearchParams(searchParams.toString())
+        query.delete('slug')
+        router.replace(`/products/${found.slug}${query.size ? `?${query}` : ''}`)
+      } else if (found) setSelected(found)
     }
-  }, [searchParams, initialProducts])
+  }, [searchParams, initialProducts, router])
 
   // หมวดที่มีเกมอยู่จริง เรียงตามลำดับที่แอดมินตั้ง (หมวดที่ซ่อน server ส่งมาเป็น null อยู่แล้ว)
   const cats = useMemo(() => {
@@ -286,7 +287,7 @@ export default function ProductsClient({ initialProducts }: { initialProducts: I
                           variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }}
                           className={view === "grid" ? "grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" : "flex flex-col gap-3"}>
                 {shown.map((p, index) => {
-                  const vs: any[] = p.product_variants ?? []
+                  const vs: any[] = standaloneShopVariants(p.product_variants,p.membership_only)
                   const cheapest = vs.length ? vs.reduce((a, b) => (Number(a.price) <= Number(b.price) ? a : b)) : null
                   const base = cheapest ? Number(cheapest.price) : Number(p.price ?? 0)
                   // Judy มีราคาลดมากับข้อมูลอยู่แล้ว · เกมเราและเกม Maki คิดจากโค้ดลดอัตโนมัติ
@@ -310,7 +311,8 @@ export default function ProductsClient({ initialProducts }: { initialProducts: I
                         badge={p.is_partner ? (p.show_partner_badge ? { text: "PARTNER", kind: "partner" } : null) : p.is_featured ? { text: "HOT", kind: "hot" } : null}
                         price={hasDeal ? (deal as number) : base}
                         oldPrice={hasDeal ? base : null}
-                        usdRate={cheapest?.usd_rate}
+                        usdRate={cheapest?.usd_rate ?? p.usd_rate}
+                        priceCaption={p.membership_only ? (isTH ? 'สมาชิกรายเดือน · ครบทุกเกม' : 'Monthly membership · All games') : undefined}
                         primaryCurrency={locale === 'en' ? 'USD' : 'THB'}
                         buyLabel={tc("buy_short")}
                         rating={p.rating_avg}

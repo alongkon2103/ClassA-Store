@@ -25,7 +25,7 @@ const BADGE_CLASS: Record<CardBadge["kind"], string> = {
 export default function GameCard({
   name, description, image, previewVideo, platform, badge,
   price, oldPrice, usdRate, buyLabel, onClick, href, layout = "grid",
-  rating, reviewCount, halloweenIndex, primaryCurrency = 'THB',
+  rating, reviewCount, halloweenIndex, primaryCurrency = 'THB', priceCaption,
 }: {
   name: string
   description?: string | null
@@ -47,6 +47,7 @@ export default function GameCard({
   reviewCount?: number | null
   halloweenIndex?: number
   primaryCurrency?: 'THB' | 'USD'
+  priceCaption?: string
 }) {
   const tc = useTranslations("Common")
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -69,10 +70,11 @@ export default function GameCard({
     setVideoOn(false)
   }
 
-  const usd = (thb: number) => (usdRate ? ` / ${(thb * usdRate).toFixed(2)}` : "")
+  const usd = (thb: number) => (usdRate ? `$${(thb * usdRate).toFixed(2)}` : "")
   const usdPrimary = primaryCurrency === 'USD' && validUsdRate(usdRate)
   const primaryPrice = (thb: number) => usdPrimary ? `$${(thb * usdRate!).toFixed(2)}` : `${primaryCurrency === 'USD' ? 'THB ' : '฿'}${thb.toLocaleString()}`
-  const secondaryPrice = usdPrimary ? ` / ฿${price.toLocaleString()}` : usd(price)
+  const secondaryPrice = usdPrimary ? `฿${price.toLocaleString()}` : usd(price)
+  const hasOldPrice = oldPrice != null && oldPrice > price
   // ป้ายส่วนลดมุมขวาบน (ตามดีไซน์ .discount-badge) คิดจากราคาเต็ม → ราคาที่ขาย
   const discountPct = oldPrice != null && oldPrice > price ? Math.round((1 - price / oldPrice) * 100) : 0
   const hasRating = (reviewCount ?? 0) > 0 && rating != null
@@ -148,15 +150,12 @@ export default function GameCard({
       </div>
 
       <div className={`px-3.5 py-3 flex items-center gap-2 ${isList ? "sm:flex-col sm:items-end sm:justify-center sm:border-l sm:border-t-0 border-t border-white/[0.06]" : "mt-auto border-t border-white/[0.06]"}`}>
-        <div className={`leading-tight ${isList ? "flex-1 min-w-0 sm:flex-none sm:text-right" : "flex-1 min-w-0"}`}>
-          {/* ราคาเต็มอยู่บรรทัดบนของตัวเอง — ถ้าวางบรรทัดเดียวกับราคา+USD จะยาวเกินการ์ดแล้วตกบรรทัด ทำให้การ์ดสูงไม่เท่ากัน */}
-          {oldPrice != null && oldPrice > price && (
-            <span data-testid="card-old-price" className="block text-[0.68rem] text-text-dim line-through font-medium mb-0.5">{primaryPrice(oldPrice)}</span>
-          )}
-          <span className={`${usdPrimary ? 'flex flex-wrap items-baseline gap-x-1' : 'block whitespace-nowrap'} text-[1.05rem] font-extrabold text-text-base tracking-[-0.02em]`}>
-            <span data-testid="card-primary-price">{primaryCurrency === 'USD' ? primaryPrice(price) : <><span className="text-[0.78rem] font-semibold">฿</span>{price.toLocaleString()}</>}</span>
-            {secondaryPrice ? <span data-testid="card-secondary-price" className="text-[0.66rem] text-text-dim font-medium tracking-normal">{secondaryPrice}</span> : null}
-          </span>
+        <div className={`tabular-nums ${isList ? "flex-1 min-w-0 sm:flex-none sm:text-right" : "flex-1 min-w-0"}`}>
+          {/* Reserve the same price rows on every card, including cards without a discount. */}
+          <span data-testid="card-old-price" aria-hidden={!hasOldPrice} className={`block h-4 whitespace-nowrap text-[0.68rem] leading-4 text-text-dim line-through font-medium ${hasOldPrice ? "" : "invisible"}`}>{hasOldPrice ? primaryPrice(oldPrice!) : '\u00a0'}</span>
+          <span data-testid="card-primary-price" className="block h-6 whitespace-nowrap text-[1.05rem] font-extrabold leading-6 text-text-base tracking-[-0.02em]">{primaryPrice(price)}</span>
+          <span data-testid="card-secondary-price" aria-hidden={!secondaryPrice} className="block h-4 whitespace-nowrap text-[0.66rem] font-medium leading-4 text-text-dim">{secondaryPrice || '\u00a0'}</span>
+          {priceCaption && <span className="mt-1 block text-[0.65rem] font-medium text-accent-light">{priceCaption}</span>}
         </div>
         <span
           className="pumpkin-button pumpkin-card-button shrink-0 px-4 py-2.5 rounded-[10px] bg-accent hover:bg-accent-light text-white text-[0.8rem] font-bold flex items-center justify-center gap-[7px] transition-all shadow-[0_2px_12px_rgba(37,99,235,0.2)] hover:shadow-[0_4px_20px_rgba(37,99,235,0.35)] active:scale-95 flex-shrink-0"
