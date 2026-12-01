@@ -12,7 +12,7 @@ import type { BundleGame, BundlePackage, StoreBundle } from "@/lib/bundleCatalog
 import { bundlePackagePrice } from "@/lib/bundleCatalog"
 import { getImageUrl } from "@/lib/getImageUrl"
 import styles from "@/app/[locale]/bundles/BundleStorefront.module.css"
-import { TIKKIES_DOWNLOAD_URL as programDownload, TIKKIES_VERSION as programVersion } from "@/lib/tikkiesDownload"
+import { TIKKIES_DOWNLOAD_URL as programDownload } from "@/lib/tikkiesDownload"
 
 type Copy = ReturnType<typeof bundleCopy>
 
@@ -121,7 +121,7 @@ export default function BundleStorefrontView({ bundles, locale, onJoin, notice, 
               <div className="mb-1 mt-6 flex items-baseline gap-2"><strong className="text-[3rem] font-extrabold leading-none tabular-nums">0</strong><span className="text-[0.85rem] text-text-muted">{copy.baht}</span></div><p className="mb-6 mt-3 text-[0.75rem] text-text-dim">{copy.freePriceNote}</p>
               <FeatureList items={copy.freeFeatures} />
               <p className="mt-4 border-t border-border-soft pt-4 text-[0.72rem] leading-relaxed text-text-dim">{copy.freeFoot}</p>
-              <div className="mt-auto pt-8"><a href={programDownload} className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-border-light bg-bg-surface px-5 py-3.5 text-[0.9rem] font-bold transition-colors hover:border-accent hover:text-accent-light" data-testid="program-download"><Download size={17} />{copy.downloadFree}</a><p className="mt-3 text-center text-[0.65rem] text-text-dim">{copy.downloadHint} · v{programVersion}</p></div>
+              <div className="mt-auto pt-8"><a href={programDownload} className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-border-light bg-bg-surface px-5 py-3.5 text-[0.9rem] font-bold transition-colors hover:border-accent hover:text-accent-light" data-testid="program-download"><Download size={17} />{copy.downloadFree}</a><p className="mt-3 text-center text-[0.65rem] text-text-dim">{copy.downloadHint} · {locale === "th" ? "รุ่นปกติล่าสุด" : "Latest stable release"}</p></div>
             </article>
             {bundles.length ? bundles.map(bundle => <MembershipPlan key={bundle.id} bundle={bundle} copy={copy} onJoin={onJoin} locale={locale} usdRate={usdRate} highlighted={highlightMembership} />) : <div className="rounded-[14px] border border-border-soft bg-bg-card px-6 py-12 text-center"><Package size={32} className="mx-auto mb-4 text-text-dim" /><h3 className="font-bold">{copy.emptyTitle}</h3><p className="mx-auto mb-5 mt-2 max-w-lg text-sm text-text-muted">{copy.emptyText}</p><Link href="/products" className="text-sm font-semibold text-accent-light">{copy.emptyButton} →</Link></div>}
           </div>

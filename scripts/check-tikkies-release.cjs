@@ -1,0 +1,31 @@
+require('tsx/cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const repo='https://github.com/alongkon2103/Tikkies';
+const published=(version,patch={})=>({tag_name:'v'+version,draft:false,prerelease:false,published_at:'2026-12-01T00:00:00Z',assets:[{name:'Tikkies-Tools-Setup-'+version+'.exe',state:'uploaded',size:1024,browser_download_url:repo+'/releases/download/v'+version+'/Tikkies-Tools-Setup-'+version+'.exe'}],...patch});
+(async()=>{
+ const {selectLatestStableTikkiesRelease,getLatestStableTikkiesRelease}=require('../lib/tikkiesRelease');
+ const local=['Tikkies-Tools-Setup-0.9.42.exe','Tikkies-Tools-Setup-0.9.43-beta.12.exe','Tikkies-Tools-Setup-0.9.42.exe.blockmap'];
+ assert.deepEqual(selectLatestStableTikkiesRelease(local,[published('0.9.38')]),{version:'0.9.42',url:'https://aclassstore.com/downloads/Tikkies-Tools-Setup-0.9.42.exe'},'Published local installer must not downgrade to the older GitHub Latest label');
+ const next=published('0.9.43');
+ assert.deepEqual(selectLatestStableTikkiesRelease(local,[published('9.0.0-beta.1',{prerelease:true}),published('8.0.0',{draft:true}),next,published('0.9.38')]),{version:'0.9.43',url:repo+'/releases/download/v0.9.43/Tikkies-Tools-Setup-0.9.43.exe'},'A newer public stable release must replace the local version without website changes');
+ assert.equal(selectLatestStableTikkiesRelease(['Tikkies-Tools-Setup-0.10.0.exe','Tikkies-Tools-Setup-0.9.99.exe'],[]).version,'0.10.0','Versions use numeric order');
+ for(const invalid of [published('0.9.99',{prerelease:true}),published('0.9.99',{draft:true}),published('0.9.99',{published_at:null}),published('0.9.99',{assets:[]}),published('0.9.99',{assets:[{...published('0.9.99').assets[0],size:0}]}),published('0.9.99',{assets:[{...published('0.9.99').assets[0],state:'new'}]}),published('0.9.99',{assets:[{...published('0.9.99').assets[0],browser_download_url:'https://example.com/fake.exe'}]}),published('0.9.99',{assets:published('0.9.98').assets})])assert.equal(selectLatestStableTikkiesRelease([], [invalid]),null,'Reject unavailable, mismatched, beta/draft or foreign installers');
+ assert.equal(selectLatestStableTikkiesRelease(['Tikkies-Tools-Setup-0.9.43-beta.12.exe','../Tikkies-Tools-Setup-99.0.0.exe','Tikkies-Tools-Setup-01.2.3.exe'],{message:'rate limited'}),null);
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'classa-stable-release-'));const realFetch=global.fetch;
+ try{
+  const settled=new Date(Date.now()-60000);await fs.writeFile(path.join(dir,'Tikkies-Tools-Setup-0.9.42.exe'),'installer fixture');await fs.utimes(path.join(dir,'Tikkies-Tools-Setup-0.9.42.exe'),settled,settled);await fs.writeFile(path.join(dir,'Tikkies-Tools-Setup-0.9.44.exe'),'');await fs.mkdir(path.join(dir,'Tikkies-Tools-Setup-0.9.99.exe'));
+  let remote=[published('0.9.38')];global.fetch=async url=>{assert.equal(String(url),'https://api.github.com/repos/alongkon2103/Tikkies/releases?per_page=100');return Response.json(remote)};
+  assert.equal((await getLatestStableTikkiesRelease(dir)).version,'0.9.42','Ignore incomplete files and directories');
+  await fs.writeFile(path.join(dir,'Tikkies-Tools-Setup-0.9.43.exe'),'new local release');assert.equal((await getLatestStableTikkiesRelease(dir)).version,'0.9.42','Do not select a new installer while its upload may still be writing');await fs.utimes(path.join(dir,'Tikkies-Tools-Setup-0.9.43.exe'),settled,settled);assert.equal((await getLatestStableTikkiesRelease(dir)).version,'0.9.43','A completed local publication updates the destination');
+  remote=[published('0.9.45')];assert.equal((await getLatestStableTikkiesRelease(dir)).version,'0.9.45','New upstream stable release updates the destination');
+  global.fetch=async url=>{if(String(url)==='https://api.github.com/repos/alongkon2103/Tikkies/releases?per_page=100')return Response.json(Array.from({length:100},(_,i)=>published('0.9.46-beta.'+(i+1),{prerelease:true})),{headers:{Link:'<https://api.github.com/repos/alongkon2103/Tikkies/releases?per_page=100&page=2>; rel="next"'}});assert.equal(String(url),'https://api.github.com/repos/alongkon2103/Tikkies/releases?per_page=100&page=2');return Response.json([published('0.9.45')])};assert.equal((await getLatestStableTikkiesRelease(dir)).version,'0.9.45','A stable release beyond100 newer betas must not disappear or downgrade');
+  global.fetch=async()=>{throw Error('upstream unavailable')};assert.equal((await getLatestStableTikkiesRelease(dir)).version,'0.9.43','Keep the published local release during an upstream outage');
+  const moduleId=require.resolve('../lib/tikkiesRelease'),original=require.cache[moduleId];require.cache[moduleId]={id:moduleId,filename:moduleId,loaded:true,exports:{...original.exports,getLatestStableTikkiesRelease:()=>getLatestStableTikkiesRelease(dir)}};
+  try{
+   const route=require('../app/api/downloads/tikkies/route');const response=await route.GET();assert.equal(response.status,307);assert.equal(response.headers.get('location'),'https://aclassstore.com/downloads/Tikkies-Tools-Setup-0.9.43.exe');assert.match(response.headers.get('cache-control'),/no-store/);
+   const head=await route.HEAD();assert.equal(head.status,307);assert.equal(head.headers.get('location'),response.headers.get('location'));assert.equal(await head.text(),'');
+   await fs.unlink(path.join(dir,'Tikkies-Tools-Setup-0.9.42.exe'));await fs.unlink(path.join(dir,'Tikkies-Tools-Setup-0.9.43.exe'));const unavailable=await route.GET();assert.equal(unavailable.status,503);assert.match(unavailable.headers.get('cache-control'),/no-store/);assert.equal(unavailable.headers.get('location'),null);
+  }finally{require.cache[moduleId]=original;}
+ }finally{global.fetch=realFetch;const target=path.resolve(dir);assert.equal(path.dirname(target),path.resolve(os.tmpdir()));assert.ok(path.basename(target).startsWith('classa-stable-release-'));await fs.rm(target,{recursive:true,force:true});}
+ console.log('PASS stable downloads: newest local/public stable, paginated releases, no downgrade/beta/draft, valid Windows assets, settled local uploads, upstream outage, GET/HEAD no-store and unavailable response.');
+})().catch(e=>{console.error(e.message);process.exitCode=1});
