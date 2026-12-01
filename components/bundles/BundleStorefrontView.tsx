@@ -2,7 +2,7 @@
 import {membershipPriceLabel} from "@/lib/membershipPricing"
 
 import { useState, type ReactNode } from "react"
-import { ArrowDown, ArrowRight, Check, ChevronDown, Download, Gamepad2, Layers3, Package, Play, ShieldCheck, Users, X } from "lucide-react"
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, Download, Gamepad2, Layers3, Package, Play, ShieldCheck, Users, X } from "lucide-react"
 import { Link } from "@/i18n/routing"
 import Navbar from "@/components/Navbar"
 import Footer from "@/components/home/Footer"
@@ -128,7 +128,33 @@ export default function BundleStorefrontView({ bundles, locale, onJoin, notice, 
           {bundles.length > 0 && <p className="mt-4 text-[0.75rem] leading-relaxed text-text-muted">{copy.usageNote}</p>}
         </section>
 
-        <section className={styles.section} id="how-it-works"><h2 className="mb-5 text-[1.25rem] font-extrabold">{copy.howTitle}</h2><div className="grid gap-4 md:grid-cols-3">{[[copy.step1, copy.step1Body], [copy.step2, copy.step2Body], [copy.step3, copy.step3Body]].map(([title, body], index) => <div key={title} className="rounded-xl border border-border-soft bg-bg-card p-5"><span className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-[0.8rem] font-bold text-accent-light">{index + 1}</span><h3 className="mb-2 text-[0.85rem] font-bold">{title}</h3><p className="text-[0.78rem] leading-[1.8] text-text-muted">{body}</p></div>)}</div></section>
+        <section className={styles.section} id="how-it-works" aria-labelledby="how-it-works-title">
+          <div className="mb-5"><h2 id="how-it-works-title" className="text-[1.25rem] font-extrabold">{copy.howTitle}</h2><p className="mt-1 text-[0.82rem] text-text-muted">{copy.howIntro}</p></div>
+          <div className={styles.gettingStarted}>
+            <div className={styles.tutorialCard}>
+              <div className={styles.tutorialVideo}>
+                <iframe
+                  src="https://www.youtube-nocookie.com/embed/wTFV5yQ4Q9E?rel=0"
+                  title={copy.tutorialTitle}
+                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allowFullScreen
+                />
+              </div>
+              <div className={styles.tutorialCaption}>
+                <span><Play size={15} aria-hidden="true" />{copy.tutorialTitle}</span>
+                <a href="https://youtu.be/wTFV5yQ4Q9E" target="_blank" rel="noopener noreferrer">{copy.watchOnYoutube}<ArrowUpRight size={15} aria-hidden="true" /></a>
+              </div>
+            </div>
+            <ol className={styles.tutorialSteps}>
+              {[[copy.step1, copy.step1Body], [copy.step2, copy.step2Body], [copy.step3, copy.step3Body]].map(([title, body], index) => <li key={title}>
+                <span className={styles.tutorialStepNumber} aria-hidden="true">{index + 1}</span>
+                <div><h3>{title}</h3><p>{body}</p></div>
+              </li>)}
+            </ol>
+          </div>
+        </section>
         <section className={styles.section}><h2 className="mb-5 text-[1.25rem] font-extrabold">{copy.faqTitle}</h2><div className="overflow-hidden rounded-xl border border-border-soft bg-bg-card">{[[copy.faq1, copy.faq1Body], [copy.faq2, copy.faq2Body], [copy.faq3, copy.faq3Body]].map(([question, answer]) => <details key={question} className={styles.faqItem}><summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 text-[0.85rem] font-semibold">{question}<ChevronDown size={16} className="shrink-0 text-text-dim" /></summary><p className="px-5 pb-5 text-[0.8rem] leading-[1.8] text-text-muted">{answer}</p></details>)}</div></section>
       </div>
     </main>
