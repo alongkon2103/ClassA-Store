@@ -7,6 +7,7 @@ import { readFunctionDefaults } from "./tikkiesFunctionDefaults"
 import { readGameIntegration } from "./gameIntegrationStorage"
 import type { GameIntegration } from "../gameIntegration"
 import { GameDefaultsError, stableDefaultsJson, validateGameDefaults } from "../tikkiesGameDefaults"
+import { PROGRAMS, isProgramKey, comingSoonProductIds, membershipProgramKeys, readProgramAccess } from "./tikkiesPrograms"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const numericId = /^[1-9]\d{0,19}$/
@@ -91,7 +92,7 @@ async function readImageAssets(db: Prisma.TransactionClient, productId: string, 
 
 const libraryProductSelect = {
   id: true, slug: true, name_th: true, name_en: true, description_th: true, description_en: true, type: true,
-  info_page_url: true, roblox_place_ids: true,
+  info_page_url: true, roblox_place_ids: true, program_key: true,
   product_images: { orderBy: { sort_order: "asc" }, take: 1, select: { url: true } },
 } as const satisfies Prisma.productsSelect
 
@@ -137,11 +138,26 @@ async function readComingSoonGames(db: Prisma.TransactionClient, productId?: str
   return candidates.filter(candidate => candidate !== null)
 }
 
+// Membership programs are never sold on their own, so their products stay inactive (off the store pages).
+// They are listed when coming soon (by product id) or released to members (by program key).
+async function readUnlistedPrograms(db: Prisma.TransactionClient, productId?: string) {
+  const ids = [...comingSoonProductIds()].slice(0, 50), keys = [...membershipProgramKeys()]
+  if (!ids.length && !keys.length) return []
+  const rows = await db.products.findMany({ where: { is_active: false, type: "desktop_program", OR: [{ id: { in: ids } }, { program_key: { in: keys } }],
+    ...(productId ? { id: productId.toLowerCase() } : {}) },
+    orderBy: [{ display_order: { sort: "asc", nulls: "last" } }, { created_at: "desc" }, { id: "asc" }], select: libraryProductSelect })
+  return rows.filter(row => isProgramKey(row.program_key))
+}
+
 export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: string | null, now: Date, origin: string, productId?: string, identities?:Identity[]) {
   const email = value === null ? null : normalized(value)
   const customer=await resolveTikkiesCustomer(db,email,identities)
   const drafts = await readComingSoonGames(db, productId)
-  const canPreviewDraft = Boolean(drafts.length && identities?.length && customer?.nativeStatus === "ACTIVE" &&
+  const unlisted = await readUnlistedPrograms(db, productId), soonIds = comingSoonProductIds()
+  const draftPrograms = unlisted.filter(p => soonIds.has(p.id))
+  const isAdmin = Boolean((drafts.length || draftPrograms.length) && identities?.length && customer?.nativeStatus === "ACTIVE" &&
+    (await db.users.findUnique({ where: { id: customer.id }, select: { role: true } }))?.role === "admin")
+  const canPreviewDraft = Boolean(drafts.length && isAdmin && identities?.length && customer?.nativeStatus === "ACTIVE" &&
     (await db.users.findUnique({ where: { id: customer.id }, select: { role: true } }))?.role === "admin")
   const products = await db.products.findMany({ where: { is_active: true, type: { in: ["roblox_whitelist", "desktop_program"] }, ...(productId && !canPreviewDraft ? { id: productId } : {}) },
     orderBy: [{ display_order: { sort: "asc", nulls: "last" } }, { created_at: "desc" }], take: 501,
@@ -167,11 +183,14 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
     if (Number.isFinite(end.getTime()) && (!byReward.has(k) || end > byReward.get(k)!)) byReward.set(k, end)
   }
   const entitledPreviewAccounts = new Map<string, { name: string; expiresAt: number }>()
-  const games = products.map(product => {
+  const games = await Promise.all(products.map(async product => {
     let access: Access = customer?.nativeStatus === "KICKED" ? "revoked" : "locked", expiresAt: string | null = null
     const purchases = orders.filter(o => o.product_id === product.id)
     if (customer?.nativeStatus !== "KICKED") {
-      if (product.type === "desktop_program") {
+      if (product.type === "desktop_program" && isProgramKey(product.program_key)) {
+        const verdict = await readProgramAccess(db, customer, product, now, identities)
+        access = verdict.access; expiresAt = verdict.expiresAt && verdict.expiresAt.getUTCFullYear() < 9000 ? verdict.expiresAt.toISOString() : null
+      } else if (product.type === "desktop_program") {
         const program = programs.find(p => p.product_id === product.id)
         if (program) { access = program.status !== "ACTIVE" ? "revoked" : program.expires_at <= now ? "expired" : "owned"; expiresAt = permanent(program.expires_at) ? null : program.expires_at.toISOString() }
       } else {
@@ -193,8 +212,9 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
     return { ...libraryProductDetails(product, origin),
       platform: product.type === "roblox_whitelist" ? "roblox" : "program", access, expiresAt,
       purchasedAccounts: product.type === "roblox_whitelist" ? [...new Set(purchases.map(o => o.whitelisted_username?.trim()).filter((s): s is string => !!s && /^[A-Za-z0-9_]{3,20}$/.test(s)))].slice(0, 50) : [],
-      launch: access === "owned" && product.type === "roblox_whitelist" ? robloxLaunch(product.info_page_url, product.roblox_place_ids) : null }
-  }).filter(game => !canPreviewDraft || !productId || game.id === productId.toLowerCase())
+      launch: access === "owned" && product.type === "roblox_whitelist" ? robloxLaunch(product.info_page_url, product.roblox_place_ids) : null,
+      ...(product.type === "desktop_program" && isProgramKey(product.program_key) ? { integration: { engine: PROGRAMS[product.program_key].engine, programKey: product.program_key } } : {}) }
+  })).then(rows => rows.filter(game => !canPreviewDraft || !productId || game.id === productId.toLowerCase()))
   const endings = games.filter(g => g.access === "owned" && g.expiresAt).map(g => Date.parse(g.expiresAt!))
   const requestedOwned = productId && games.some(game => game.id === productId && game.access === "owned")
   const [defaults, imageAssets] = requestedOwned ? await Promise.all([readFunctionDefaults(db, productId, origin), readImageAssets(db, productId, origin)]) : [null, null]
@@ -223,5 +243,16 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
       launch: launch && integration.placeIds.includes(launch.placeId) ? launch : { placeId: integration.placeIds[0] },
     }
   })
-  return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...draftGames] }
+  const releasedPrograms = await Promise.all(unlisted.filter(p => !soonIds.has(p.id)).slice(0, Math.max(0, 500 - resultGames.length - draftGames.length)).map(async product => {
+    const verdict = await readProgramAccess(db, customer, product, now, identities)
+    return { ...libraryProductDetails(product, origin), platform: "program" as const, access: verdict.access,
+      expiresAt: verdict.expiresAt && verdict.expiresAt.getUTCFullYear() < 9000 ? verdict.expiresAt.toISOString() : null, purchasedAccounts: [], launch: null,
+      integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string } }
+  }))
+  const programDrafts = draftPrograms.slice(0, Math.max(0, 500 - resultGames.length - draftGames.length - releasedPrograms.length)).map(product => ({
+    ...libraryProductDetails(product, origin), platform: "program" as const, access: "locked" as const, comingSoon: true as const, expiresAt: null,
+    purchasedAccounts: [], launch: null, integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string },
+    ...(isAdmin ? { preview: true as const } : {}),
+  }))
+  return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...releasedPrograms, ...draftGames, ...programDrafts] }
 }
