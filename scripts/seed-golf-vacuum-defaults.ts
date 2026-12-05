@@ -4,7 +4,7 @@
 //   node --env-file=.env --import tsx scripts/seed-golf-vacuum-defaults.ts [--execute] [--images /uploads/golf-vacuum-]
 // Without --execute it only prints the document. It never overwrites defaults an admin already saved.
 import { createHash } from "node:crypto"
-import { PrismaClient } from "@prisma/client"
+import { prisma } from "../lib/prisma"
 import { readAdminGameDefaults, saveAdminGameDefaults } from "../lib/integrations/tikkiesGameDefaults"
 import { validateGameDefaults, type GameDefaultsDocument } from "../lib/tikkiesGameDefaults"
 import { GODOT_PROGRAMS } from "../lib/godotPrograms"
@@ -42,7 +42,6 @@ const actions = [
 const document: GameDefaultsDocument = validateGameDefaults({ schemaVersion: 1, platform: "godot", effects, actions })
 
 async function main() {
-  const prisma = new PrismaClient()
   try {
     const current = await readAdminGameDefaults(prisma, PRODUCT_ID, ORIGIN)
     if (current.platform !== "godot") throw Error("product is not a Godot game: " + current.platform)
