@@ -7,7 +7,7 @@ import { readFunctionDefaults } from "./tikkiesFunctionDefaults"
 import { readGameIntegration } from "./gameIntegrationStorage"
 import type { GameIntegration } from "../gameIntegration"
 import { GameDefaultsError, stableDefaultsJson, validateGameDefaults } from "../tikkiesGameDefaults"
-import { PROGRAMS, isProgramKey, comingSoonProductIds, membershipProgramKeys, readProgramAccess } from "./tikkiesPrograms"
+import { PROGRAMS, isProgramKey, comingSoonProductIds, membershipProgramKeys, readProgramAccess, isGameTester } from "./tikkiesPrograms"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const numericId = /^[1-9]\d{0,19}$/
@@ -152,13 +152,12 @@ async function readUnlistedPrograms(db: Prisma.TransactionClient, productId?: st
 export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: string | null, now: Date, origin: string, productId?: string, identities?:Identity[]) {
   const email = value === null ? null : normalized(value)
   const customer=await resolveTikkiesCustomer(db,email,identities)
-  const drafts = await readComingSoonGames(db, productId)
+  // Games not on sale yet are listed only to the testers (TIKKIES_TESTER_EMAILS), who can also play them.
+  const tester = isGameTester(customer, identities)
+  const drafts = tester ? await readComingSoonGames(db, productId) : []
   const unlisted = await readUnlistedPrograms(db, productId), soonIds = comingSoonProductIds()
-  const draftPrograms = unlisted.filter(p => soonIds.has(p.id))
-  const isAdmin = Boolean((drafts.length || draftPrograms.length) && identities?.length && customer?.nativeStatus === "ACTIVE" &&
-    (await db.users.findUnique({ where: { id: customer.id }, select: { role: true } }))?.role === "admin")
-  const canPreviewDraft = Boolean(drafts.length && isAdmin && identities?.length && customer?.nativeStatus === "ACTIVE" &&
-    (await db.users.findUnique({ where: { id: customer.id }, select: { role: true } }))?.role === "admin")
+  const draftPrograms = tester ? unlisted.filter(p => soonIds.has(p.id)) : []
+  const canPreviewDraft = drafts.length > 0
   const products = await db.products.findMany({ where: { is_active: true, type: { in: ["roblox_whitelist", "desktop_program"] }, ...(productId && !canPreviewDraft ? { id: productId } : {}) },
     orderBy: [{ display_order: { sort: "asc", nulls: "last" } }, { created_at: "desc" }], take: 501,
     select: libraryProductSelect })
@@ -252,7 +251,7 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
   const programDrafts = draftPrograms.slice(0, Math.max(0, 500 - resultGames.length - draftGames.length - releasedPrograms.length)).map(product => ({
     ...libraryProductDetails(product, origin), platform: "program" as const, access: "locked" as const, comingSoon: true as const, expiresAt: null,
     purchasedAccounts: [], launch: null, integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string },
-    ...(isAdmin ? { preview: true as const } : {}),
+    preview: true as const,
   }))
   return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...releasedPrograms, ...draftGames, ...programDrafts] }
 }

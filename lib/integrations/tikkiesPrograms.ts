@@ -5,7 +5,8 @@
 //   TIKKIES_MEMBERSHIP_PROGRAM_KEYS, any active Tikkies membership (readTikkiesMembership).
 //   A membership game is never sold on its own, so its product stays is_active=false (hidden from the
 //   store pages) and is listed in Tikkies when either:
-//     - its product id is in TIKKIES_COMING_SOON_PRODUCT_IDS: "coming soon" (shop admins can preview/play), or
+//     - its product id is in TIKKIES_COMING_SOON_PRODUCT_IDS: "coming soon", listed to and played by the
+//       testers in TIKKIES_TESTER_EMAILS only (isGameTester; nobody else sees it), or
 //     - its program_key is in TIKKIES_MEMBERSHIP_PROGRAM_KEYS: released, owned by every active member.
 //   Coming soon wins while both are set.
 // * Files are served from DESKTOP_PROGRAM_DIR/<program_key>/<version>/ (outside public/), listed
@@ -39,6 +40,18 @@ export function membershipProgramKeys(): Set<string> {
 }
 export function comingSoonProductIds(): Set<string> {
   return new Set((process.env.TIKKIES_COMING_SOON_PRODUCT_IDS ?? "").split(",").map(id => id.trim().toLowerCase()).filter(id => UUID.test(id)))
+}
+// Games not on sale yet ("coming soon": Roblox drafts and programs) are seen and played only by these testers:
+// store account emails, comma separated, kept in the server .env (never in git). A store role, even admin,
+// does not make anyone a tester; an empty list hides coming soon games from everyone.
+export function testerEmails(): Set<string> {
+  return new Set((process.env.TIKKIES_TESTER_EMAILS ?? "").split(",").map(email => email.trim().toLowerCase())
+    .filter(email => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)).slice(0, 50))
+}
+/** An ACTIVE store account reached through a linked sign-in (Google/Discord) whose own store email is a tester. */
+export function isGameTester(customer: Customer | null, identities?: Identity[]): boolean {
+  if (!customer || customer.nativeStatus !== "ACTIVE" || !identities?.length || !customer.email) return false
+  return testerEmails().has(customer.email.trim().toLowerCase())
 }
 
 // ── files ──────────────────────────────────────────────────────────────────────
@@ -125,11 +138,6 @@ export async function readProgramAccess(db: Prisma.TransactionClient, customer: 
   return { access: "locked", expiresAt: null, via: null }
 }
 
-async function isShopAdmin(db: Prisma.TransactionClient, customer: Customer | null, identities?: Identity[]) {
-  if (!customer || customer.nativeStatus !== "ACTIVE" || !identities?.length) return false
-  return (await db.users.findUnique({ where: { id: customer.id }, select: { role: true } }))?.role === "admin"
-}
-
 // ── manifest ───────────────────────────────────────────────────────────────────
 export type ProgramRequest = { email: string; productId: string; machineId: string; identities?: Identity[] }
 export function parseProgramRequest(body: unknown): ProgramRequest {
@@ -157,8 +165,10 @@ export async function issueTikkiesProgram(db: Prisma.TransactionClient, input: P
   if (!product || !isProgramKey(product.program_key)) throw new TikkiesError("game_not_found", 404)
   const comingSoon = !product.is_active && comingSoonProductIds().has(product.id)
   if (!product.is_active && !comingSoon && !membershipProgramKeys().has(product.program_key)) throw new TikkiesError("game_not_found", 404)
-  const preview = comingSoon && await isShopAdmin(db, customer, input.identities)
-  const access = comingSoon && !preview ? { access: "locked" as const, expiresAt: null, via: null } : await readProgramAccess(db, customer, product, now, input.identities, preview)
+  const preview = comingSoon && isGameTester(customer, input.identities)
+  // A coming soon game does not exist for anyone but its testers (the library does not list it either).
+  if (comingSoon && !preview) throw new TikkiesError("game_not_found", 404)
+  const access = await readProgramAccess(db, customer, product, now, input.identities, preview)
   if (access.access === "revoked") throw new TikkiesError("account_blocked", 403)
   if (access.access === "expired") throw new TikkiesError("game_access_expired", 403)
   if (access.access !== "owned" || !access.expiresAt) throw new TikkiesError("game_not_owned", 403)

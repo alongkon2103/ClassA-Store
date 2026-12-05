@@ -17,9 +17,11 @@ const storageRow = (config: unknown) => ({ config, revision: createHash("sha256"
 const active = { id: activeId, slug: "owned-game", name_th: "Owned", name_en: "Owned", type: "roblox_whitelist", is_active: true, description_th: "", description_en: "", info_page_url: null, roblox_place_ids: [], product_images: [] }
 const draft = { ...active, id: draftId, slug: "private-draft", is_active: false, info_page_url: "https://www.roblox.com/games/1234/Private?privateServerLinkCode=secret" }
 const hidden = { ...draft, id: hiddenId }
-const users: Record<string, { id: string; role: string; nativeStatus: string }> = {
-  admin: { id: "admin", role: "admin", nativeStatus: "ACTIVE" },
-  member: { id: "member", role: "user", nativeStatus: "ACTIVE" },
+// Coming soon games are for the testers in TIKKIES_TESTER_EMAILS only: a shop admin is not one by role.
+const users: Record<string, { id: string; role: string; nativeStatus: string; email: string }> = {
+  admin: { id: "admin", role: "admin", nativeStatus: "ACTIVE", email: "owner@example.test" },
+  tester: { id: "tester", role: "user", nativeStatus: "ACTIVE", email: "Tester@Example.test" },
+  member: { id: "member", role: "user", nativeStatus: "ACTIVE", email: "member@example.test" },
 }
 const identity = (provider: string, providerAccountId: string) => [{ provider, providerAccountId }] as Parameters<typeof readTikkiesLibrary>[5]
 let savedDefaults = true
@@ -55,34 +57,35 @@ const db: any = {
 const email = "admin@example.test"
 const read = (identities?: Parameters<typeof readTikkiesLibrary>[5], productId?: string) => readTikkiesLibrary(db, email, new Date(), origin, productId, identities)
 const privateInput = (identities?: Parameters<typeof readTikkiesLibrary>[5]) => ({ email, productId: draftId, identities })
+// listed to a tester but not playable (no eligible Roblox account)
 const denied = async (identities?: Parameters<typeof readTikkiesLibrary>[5]) => {
   await assert.rejects(() => readTikkiesGameDefaults(db, privateInput(identities), origin), /game_not_owned/)
   await assert.rejects(() => readTikkiesInteractiveConfig(db, privateInput(identities), origin, env), /game_not_owned/)
 }
+// not a tester: the coming soon game does not exist for them at all
+const unseen = async (identities?: Parameters<typeof readTikkiesLibrary>[5]) => {
+  assert.deepEqual((await read(identities)).games.map(game => game.id), [activeId], "coming soon is listed to testers only")
+  assert.deepEqual((await read(identities, draftId)).games, [])
+  await assert.rejects(() => readTikkiesGameDefaults(db, privateInput(identities), origin), /game_not_found/)
+  await assert.rejects(() => readTikkiesInteractiveConfig(db, privateInput(identities), origin, env), /game_not_found/)
+}
 
 async function main() {
   delete process.env.TIKKIES_COMING_SOON_PRODUCT_IDS
+  delete process.env.TIKKIES_TESTER_EMAILS
   assert.deepEqual((await read()).games.map(game => game.id), [activeId])
   process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = draftId
-  for (const identities of [undefined, identity("google", "member"), identity("discord", "member"), identity("google", "forged-admin")]) {
-    const view = await read(identities)
-    assert.deepEqual(view.games.map(game => game.id), [activeId, draftId], "Only the explicitly enabled inactive game is listed")
-    const comingSoon = view.games.find(game => game.id === draftId)
-    assert.ok(comingSoon)
-    assert.equal((comingSoon as any).comingSoon, true)
-    assert.equal(comingSoon.access, "locked")
-    assert.equal(comingSoon.launch, null)
-    assert.deepEqual(comingSoon.purchasedAccounts, [])
-    assert.equal("integration" in comingSoon || "preview" in comingSoon || "functionDefaults" in comingSoon, false)
-    assert.equal("imageAssets" in (await read(identities, draftId)).games[0], false)
-    await denied(identities)
-  }
+  // no testers set: nobody sees the coming soon game, shop admins included
+  for (const identities of [undefined, identity("google", "admin"), identity("google", "tester")]) await unseen(identities)
+  process.env.TIKKIES_TESTER_EMAILS = " tester@example.TEST , not-an-email, other@example.test"
+  // an email claim without a linked sign-in, other members, an unknown sign-in and a shop admin are not testers
+  for (const identities of [undefined, identity("google", "member"), identity("discord", "member"), identity("google", "forged-tester"), identity("google", "admin"), identity("discord", "admin")]) await unseen(identities)
   assert.throws(() => parseLibraryRequest({ email, admin: true }), /invalid_input/)
   assert.throws(() => parseLibraryRequest({ email, preview: true }), /invalid_input/)
   assert.throws(() => parseLibraryRequest({ email, robloxUsername: "Arbitrary_Player" }), /invalid_input/)
-  await assert.rejects(() => read([...identity("google", "admin")!, ...identity("discord", "member")!]), /identity_conflict/)
+  await assert.rejects(() => read([...identity("google", "tester")!, ...identity("discord", "member")!]), /identity_conflict/)
   for (const provider of ["google", "discord"]) {
-    const identities = identity(provider, "admin")
+    const identities = identity(provider, "tester")
     const view = await read(identities, draftId)
     assert.equal(view.games.length, 1)
     const comingSoon = view.games[0]
@@ -100,30 +103,33 @@ async function main() {
     assert.equal(purchased.access, "owned")
     assert.equal("comingSoon" in purchased || "preview" in purchased, false)
   }
-  const admin = identity("google", "admin")
+  const tester = identity("google", "tester")
   includeEligibleAccounts = false
-  assert.equal("preview" in (await read(admin, draftId)).games[0], false)
-  await denied(admin)
+  assert.equal("preview" in (await read(tester, draftId)).games[0], false)
+  await denied(tester)
   includeEligibleAccounts = true
   whitelistExpiry = new Date("2000-01-01")
-  await denied(admin)
+  await denied(tester)
   whitelistExpiry = new Date("9999-01-01")
-  users.admin.nativeStatus = "KICKED"
-  await denied(admin)
-  users.admin.nativeStatus = "ACTIVE"
-  users.admin.role = "partnership"
-  await denied(admin)
-  users.admin.role = "admin"
+  users.tester.nativeStatus = "KICKED"
+  assert.deepEqual((await read(tester, draftId)).games, [], "a kicked tester is not a tester")
+  users.tester.nativeStatus = "ACTIVE"
+  users.tester.role = "admin"
+  assert.equal(((await read(tester, draftId)).games[0] as any).preview, true, "the store role does not matter, only the tester list")
+  users.tester.role = "user"
+  process.env.TIKKIES_TESTER_EMAILS = "other@example.test"
+  await unseen(tester)
+  process.env.TIKKIES_TESTER_EMAILS = "tester@example.test"
   for (const candidate of [null, { schemaVersion: 1, mode: "keyboard", protocol: null, placeIds: [], universeId: null }]) {
     storedIntegration = candidate
-    assert.deepEqual((await read(admin, draftId)).games, [])
+    assert.deepEqual((await read(tester, draftId)).games, [])
   }
   storedIntegration = integration
   savedDefaults = false
-  assert.deepEqual((await read(admin, draftId)).games, [])
+  assert.deepEqual((await read(tester, draftId)).games, [])
   savedDefaults = true
   corruptDefaults = true
-  assert.deepEqual((await read(admin, draftId)).games, [])
+  assert.deepEqual((await read(tester, draftId)).games, [])
   corruptDefaults = false
 
   for (const file of ["app/api/Products/route.ts", "app/api/Products/StoreLive/route.ts", "app/[locale]/products/[slug]/page.tsx"]) {
@@ -133,6 +139,6 @@ async function main() {
   const activeSecond = { ...active, id: hiddenId, slug: "another-game" }
   const bundle = { ...active, id: "bundle", type: "bundle", product_variants: [variant], bundle_all_ac_games: true }
   assert.deepEqual(buildBundleCatalog([bundle], [active, activeSecond, draft])[0].games.map(game => game.id), [activeId, hiddenId])
-  console.log("PASS opt-in coming soon, verified admin preview, shop and Bundle isolation, and active game access")
+  console.log("PASS opt-in coming soon for testers only (TIKKIES_TESTER_EMAILS, not the admin role), shop and Bundle isolation, and active game access")
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

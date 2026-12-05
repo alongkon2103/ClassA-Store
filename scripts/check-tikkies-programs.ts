@@ -62,7 +62,8 @@ async function main() {
     const identities = [{ provider: "google" as const, providerAccountId: "admin-subject" }]
     const input = P.parseProgramRequest({ email: "Member@Example.com", productId: gameId, machineId: "machine-12345678", identities })
     const issue = (over = {}) => { process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = membershipKeys; return P.issueTikkiesProgram(db as never, { ...input, ...over }, now, "https://aclassstore.com") }
-    // coming soon: admin preview works, a customer cannot
+    // coming soon: a tester (TIKKIES_TESTER_EMAILS, by store email, via a linked sign-in) plays it; nobody else gets it
+    process.env.TIKKIES_TESTER_EMAILS = " other@example.com, MEMBER@example.com ,not-an-email"
     const m = await issue()
     assert.equal(m.programKey, "golf_vacuum"); assert.equal(m.engine, "godot"); assert.equal(m.access, "preview"); assert.equal(m.version, "0.1.0")
     assert.deepEqual(m.files.map(f => f.name), ["GolfVacuum.exe", "GolfVacuum.pck", "spec.json"])
@@ -71,8 +72,11 @@ async function main() {
     assert.equal(crypto.verify(null, Buffer.from(body, "base64url"), ed.publicKey, Buffer.from(sig, "base64url")), true)
     assert.equal(hwid, "machine-12345678", "device bound like the Minecraft program")
     await assert.rejects(issue({ machineId: "another-machine-1" }), /program_device_mismatch/)
-    role = "customer"; await assert.rejects(issue(), /game_not_owned/, "coming soon: customers cannot download")
-    membershipKeys = "golf_vacuum"; await assert.rejects(issue(), /game_not_owned/, "coming soon wins over membership until released")
+    await assert.rejects(issue({ identities: undefined }), /game_not_found/, "a tester must come through a linked sign-in, not an email claim")
+    process.env.TIKKIES_TESTER_EMAILS = "other@example.com"
+    assert.equal(role, "admin"); await assert.rejects(issue(), /game_not_found/, "coming soon: a shop admin who is not a tester does not get the game")
+    membershipKeys = "golf_vacuum"; await assert.rejects(issue(), /game_not_found/, "coming soon wins over membership until released")
+    delete process.env.TIKKIES_TESTER_EMAILS; await assert.rejects(issue(), /game_not_found/, "no testers set: nobody")
     process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = ""; membershipKeys = ""
     await assert.rejects(issue(), /game_not_found/, "inactive, not coming soon, not released: hidden")
     // released to members: the product stays inactive (never sold alone), key in TIKKIES_MEMBERSHIP_PROGRAM_KEYS
@@ -102,18 +106,21 @@ async function main() {
       point_redemptions: { findMany: async () => [] }, user_whitelist_access: { findMany: async () => [] },
     }
     const lib = () => readTikkiesLibrary(libDb as never, "member@example.com", now, "https://aclassstore.com", undefined, identities)
-    process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = gameId; process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = ""
+    process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = gameId; process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = ""; process.env.TIKKIES_TESTER_EMAILS = "member@example.com"
+    libRole = "customer"
     let row = (await lib()).games.find((g: { id: string }) => g.id === gameId) as Record<string, unknown>
-    assert.equal(row.comingSoon, true); assert.equal(row.preview, true, "admin can preview"); assert.equal(row.platform, "program")
+    assert.equal(row.comingSoon, true); assert.equal(row.preview, true, "a tester sees and can play it, whatever the store role"); assert.equal(row.platform, "program")
     assert.deepEqual(row.integration, { engine: "godot", programKey: "golf_vacuum" })
-    libRole = "customer"; row = (await lib()).games.find((g: { id: string }) => g.id === gameId) as Record<string, unknown>
-    assert.equal(row.comingSoon, true); assert.equal(row.preview, undefined, "customers only see coming soon"); assert.equal(row.access, "locked")
+    libRole = "admin"; process.env.TIKKIES_TESTER_EMAILS = "other@example.com"
+    assert.equal((await lib()).games.some((g: { id: string }) => g.id === gameId), false, "not a tester (even a shop admin): not listed at all")
+    delete process.env.TIKKIES_TESTER_EMAILS
+    assert.equal((await lib()).games.some((g: { id: string }) => g.id === gameId), false, "no testers set: listed to nobody")
     process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = ""; process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = "golf_vacuum"
     row = (await lib()).games.find((g: { id: string }) => g.id === gameId) as Record<string, unknown>
     assert.equal(row.comingSoon, undefined); assert.equal(row.access, "locked", "released, but this customer has no membership")
     process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = ""
     assert.equal((await lib()).games.some((g: { id: string }) => g.id === gameId), false, "unreleased and not coming soon: hidden")
-    console.log("PASS tikkies programs: files, signed downloads, RSA game licence, coming soon/preview, membership/purchase access, device binding")
+    console.log("PASS tikkies programs: files, signed downloads, RSA game licence, coming soon for testers only, membership/purchase access, device binding")
   } finally { fs.rmSync(temporary, { recursive: true, force: true }) }
 }
 main().catch((e) => { console.error(e); process.exit(1) })
