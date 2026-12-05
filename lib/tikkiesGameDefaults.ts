@@ -1,5 +1,5 @@
 // Product-scoped Tikkies defaults. Legacy storefront Functions stay independent.
-import { GODOT_COMMANDS } from "./godotPrograms"
+import { GODOT_COMMANDS, godotBaseEvent } from "./godotPrograms"
 export type GameDefaultsPlatform = "roblox" | "minecraft" | "godot"
 export const GAME_COMMAND_INPUTS = ["robloxUsername", "chatText"] as const
 export type GameCommandInput = typeof GAME_COMMAND_INPUTS[number]
@@ -19,6 +19,8 @@ export type GameDefaultAction = {
   enabled: boolean
   trigger: Record<string, unknown>
   cooldownSec: number
+  /** Godot games: this Action's own values for its event ("Rosa -> 250,000 balls"); empty = the game's own */
+  params?: Record<string, number>
 }
 export type GameDefaultsDocument = {
   schemaVersion: 1
@@ -181,6 +183,19 @@ export function gameEffectIdentity(effect: GameEffect): string {
   const normalized = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase()
   return stableDefaultsJson([normalized(effect.key), normalized(effect.name), effect.responses])
 }
+// Godot games: an Action's values must be ones its event has (lib/godotPrograms.ts), numbers from the floor up.
+export function validateActionParams(value: unknown, platform: GameDefaultsPlatform, effect: GameEffect): Record<string, number> | undefined {
+  if (value === undefined) return undefined
+  if (platform !== "godot" || !defaultsRecord(value)) return invalid("params")
+  const command = godotBaseEvent(effect.responses), out: Record<string, number> = {}
+  if (!command) return invalid("params")
+  for (const [name, raw] of Object.entries(value)) {
+    const param = command.params.find(item => item.name === name)
+    if (!param || typeof raw !== "number" || !Number.isFinite(raw) || raw < param.min || raw > 1e12 || param.type === "int" && !Number.isInteger(raw)) return invalid("params." + name)
+    out[name] = raw
+  }
+  return Object.keys(out).length ? out : undefined
+}
 export function validateGameDefaults(value: unknown, options: { allowOverlappingActions?: boolean } = {}): GameDefaultsDocument {
   if (!safe(value) || !defaultsRecord(value) || new TextEncoder().encode(JSON.stringify(value)).byteLength > 2 * 1024 * 1024) return invalid()
   only(value, ["schemaVersion", "platform", "effects", "actions"])
@@ -205,10 +220,11 @@ export function validateGameDefaults(value: unknown, options: { allowOverlapping
   const actionIds = new Set<string>(), matches = new Set<string>()
   const actions: GameDefaultAction[] = value.actions.map(row => {
     if (!defaultsRecord(row)) return invalid("actions")
-    only(row, ["id", "effectId", "name", "enabled", "trigger", "cooldownSec"])
+    only(row, ["id", "effectId", "name", "enabled", "trigger", "cooldownSec", "params"])
     if (!text(row.id, 120) || !actionId.test(row.id) || actionIds.has(row.id) || !text(row.effectId, 36) || !ids.has(row.effectId.toLowerCase()) || !text(row.name, 200, true) || typeof row.enabled !== "boolean" || typeof row.cooldownSec !== "number" || !Number.isFinite(row.cooldownSec) || row.cooldownSec < 0 || row.cooldownSec > 3600) return invalid("actions")
     actionIds.add(row.id)
-    const action = { id: row.id, effectId: row.effectId.toLowerCase(), name: row.name, enabled: row.enabled, trigger: validateGameTrigger(row.trigger), cooldownSec: row.cooldownSec }
+    const params = validateActionParams(row.params, platform, effects.find(effect => effect.id === (row.effectId as string).toLowerCase())!)
+    const action = { id: row.id, effectId: row.effectId.toLowerCase(), name: row.name, enabled: row.enabled, trigger: validateGameTrigger(row.trigger), cooldownSec: row.cooldownSec, ...(params ? { params } : {}) }
     const identity = gameActionIdentity(action)
     if (matches.has(identity)) throw new GameDefaultsError("duplicate_action", 400, row.id)
     matches.add(identity)

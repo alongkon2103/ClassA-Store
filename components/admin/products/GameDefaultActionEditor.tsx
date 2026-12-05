@@ -7,6 +7,7 @@ import type { GameDefaultAction, GameDefaultsPlatform, GameEffect } from "@/lib/
 import { validateGameTrigger } from "@/lib/tikkiesGameDefaults"
 import FunctionGiftPicker from "./FunctionGiftPicker"
 import GameEffectEditor from "./GameEffectEditor"
+import { godotBaseEvent, type GodotParam } from "@/lib/godotPrograms"
 import { buttonClass, copy, inputClass, newId, newTrigger, primaryClass, responseSummary, triggerNames } from "./game-defaults-model"
 
 export default function GameDefaultActionEditor({ action, effects, gifts, platform, th, onKeep, onAddEffect, onCancel, inModal = false, interactive = false }: {
@@ -57,11 +58,53 @@ export default function GameDefaultActionEditor({ action, effects, gifts, platfo
       {type === "chat" && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><div><label htmlFor={`${prefix}-keyword`} className="mb-1.5 block text-[12px] text-text-muted">{th ? "คำในแชท (เว้นว่างเพื่อรับทุกข้อความ)" : "Chat keyword (empty matches any message)"}</label><input id={`${prefix}-keyword`} data-testid="chat-keyword" className={inputClass} maxLength={200} value={String(trigger.keyword || "")} onChange={event => patch({ keyword: event.target.value })} /></div><div><label htmlFor={`${prefix}-match`} className="mb-1.5 block text-[12px] text-text-muted">{th ? "การจับคำ" : "Match"}</label><select id={`${prefix}-match`} className={inputClass} value={String(trigger.chatMatchMode || "contains")} onChange={event => patch({ chatMatchMode: event.target.value })}><option value="contains">{th ? "มีคำนี้" : "Contains"}</option><option value="startsWith">{th ? "ขึ้นต้นด้วยคำนี้" : "Starts with"}</option></select></div></div>}
       {!standard && <p className="rounded-lg bg-bg-base p-3 text-[12px] text-text-muted">{th ? "เก็บเงื่อนไขจากไฟล์นำเข้าทั้งหมดไว้ เลือกเหตุการณ์อื่นเพื่อเปลี่ยน" : "All imported trigger settings are retained. Choose another trigger to replace them."}</p>}
     </div> : <div className="space-y-4">
-      <div><label htmlFor={`${prefix}-effect`} className="mb-1.5 block text-[12px] text-text-muted">{th ? "อีเวนต์เกม" : "Game event"}</label><select id={`${prefix}-effect`} data-testid="action-effect" className={inputClass} value={draft.effectId} onChange={event => { setDraft({ ...draft, effectId: event.target.value }); setError("") }}><option value="">{th ? "เลือกอีเวนต์เกม…" : "Choose a game event…"}</option>{effects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{effect && <p className="mt-2 break-words text-[12px] text-text-muted">{responseSummary(effect, th)}</p>}</div>
+      <div><label htmlFor={`${prefix}-effect`} className="mb-1.5 block text-[12px] text-text-muted">{th ? "อีเวนต์เกม" : "Game event"}</label><select id={`${prefix}-effect`} data-testid="action-effect" className={inputClass} value={draft.effectId} onChange={event => { const { params: _values, ...rest } = draft; setDraft({ ...rest, effectId: event.target.value }); setError("") }}><option value="">{th ? "เลือกอีเวนต์เกม…" : "Choose a game event…"}</option>{effects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{effect && <p className="mt-2 break-words text-[12px] text-text-muted">{responseSummary(effect, th)}</p>}</div>
+      {platform === "godot" && effect && <GodotActionValues key={effect.id} params={godotBaseEvent(effect.responses)?.params || []} values={draft.params} th={th} prefix={prefix} onChange={values => { const { params: _old, ...rest } = draft; setDraft(values ? { ...rest, params: values } : rest); setError("") }} />}
       {!addingEffect && <button type="button" className={buttonClass} disabled={effects.length >= 200} onClick={() => setAddingEffect(true)}><Plus size={15} />{th ? "เพิ่มอีเวนต์เกมใหม่" : "Add new game event"}</button>}
       <details className="rounded-lg border border-accent/15 p-3"><summary className="cursor-pointer text-[12px] text-text-muted">{th ? "ชื่อ Action และระยะพัก" : "Action name and cooldown"}</summary><div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><div><label htmlFor={`${prefix}-name`} className="mb-1.5 block text-[12px] text-text-muted">{th ? "ชื่อ Action (ไม่บังคับ)" : "Action name (optional)"}</label><input id={`${prefix}-name`} maxLength={200} className={inputClass} value={draft.name} placeholder={effect?.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></div><div><label htmlFor={`${prefix}-cooldown`} className="mb-1.5 block text-[12px] text-text-muted">{th ? "ระยะพัก (วินาที)" : "Cooldown (seconds)"}</label><input id={`${prefix}-cooldown`} type="number" min={0} max={3600} step="any" className={inputClass} value={draft.cooldownSec} onChange={event => setDraft({ ...draft, cooldownSec: Number(event.target.value) })} /></div></div></details>
     </div>}
     {error && <p role="alert" className="text-[13px] text-red-400">{error}</p>}
     {!addingEffect && <footer className={`flex flex-wrap justify-between gap-2 ${inModal ? "sticky bottom-0 z-10 -mx-5 -mb-5 border-t border-accent/15 bg-bg-card px-5 py-4" : ""}`}>{step === 2 ? <button type="button" className={buttonClass} onClick={() => { setStep(1); setError("") }}><ArrowLeft size={15} />{th ? "ย้อนกลับ" : "Back"}</button> : <button type="button" className={buttonClass} onClick={cancel}>{th ? "ยกเลิก" : "Cancel"}</button>}{step === 1 ? <button type="button" className={primaryClass} onClick={next}>{th ? "ถัดไป" : "Next"}<ArrowRight size={15} /></button> : <button type="button" className={primaryClass} onClick={keep}><Check size={15} />{th ? "เก็บ Action" : "Keep Action"}</button>}</footer>}
   </section>
+}
+
+// Godot games: this Action's own values for its event (empty box = the game's usual value, shown as the placeholder).
+function GodotActionValues({ params, values, th, prefix, onChange }: { params: GodotParam[]; values: Record<string, number> | undefined; th: boolean; prefix: string; onChange: (values: Record<string, number> | undefined) => void }) {
+  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(params.map(param => [param.name, values?.[param.name] === undefined ? "" : String(values[param.name])])))
+  const [bad, setBad] = useState<string[]>([])
+  if (!params.length) return null
+  const fmt = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 3 })
+  const commit = (next: Record<string, string>) => {
+    const out: Record<string, number> = {}, wrong: string[] = []
+    for (const param of params) {
+      const raw = (next[param.name] || "").replace(/[,\s]/g, "")
+      if (!raw) continue
+      const value = Number(raw)
+      if (!Number.isFinite(value) || value < param.min || param.type === "int" && !Number.isInteger(value)) wrong.push(param.name); else out[param.name] = value
+    }
+    // a random range stays min <= max: moving one end past the other moves both
+    for (const param of params) {
+      const low = /^(.*)_min$/.exec(param.name), high = low && params.find(item => item.name === low[1] + "_max")
+      if (high && out[param.name] !== undefined && out[param.name] > (out[high.name] ?? high.value)) { out[high.name] = out[param.name]; next = { ...next, [high.name]: String(out[param.name]) } }
+    }
+    setText(next); setBad(wrong); onChange(Object.keys(out).length ? out : undefined)
+  }
+  const box = (param: GodotParam) => <input id={`${prefix}-param-${param.name}`} data-testid={`action-param-${param.name}`} inputMode={param.type === "int" ? "numeric" : "decimal"} autoComplete="off"
+    aria-label={th ? param.label : param.labelEn} placeholder={fmt(param.value)} value={text[param.name] ?? ""} onChange={event => setText({ ...text, [param.name]: event.target.value })} onBlur={() => commit(text)}
+    className={`h-10 w-32 rounded-lg border bg-bg-base px-3 text-right text-[13px] tabular-nums outline-none focus:border-accent ${bad.includes(param.name) ? "border-red-400" : "border-accent/20"}`} />
+  const rows: { key: string; label: string; hint?: string; boxes: GodotParam[]; unit: string }[] = [], done = new Set<string>()
+  for (const param of params) {
+    if (done.has(param.name)) continue
+    const low = /^(.*)_min$/.exec(param.name), high = low && params.find(item => item.name === low[1] + "_max")
+    if (high) { done.add(high.name); rows.push({ key: param.name, label: th ? "จำนวนแบบสุ่ม" : "Random amount", hint: th ? "สุ่มทุกครั้งระหว่างสองค่านี้" : "A new random amount between these two every time", boxes: [param, high], unit: th ? high.unit : high.unitEn }) }
+    else rows.push({ key: param.name, label: th ? param.label : param.labelEn, boxes: [param], unit: th ? param.unit : param.unitEn })
+  }
+  return <div data-testid="godot-action-values" className="rounded-lg border border-accent/15 bg-bg-base px-3 py-2">
+    <p className="py-1 text-[11px] text-text-muted">{th ? "ค่าของ Action นี้ (เว้นว่าง = ใช้ค่าปกติของเกม)" : "This Action's values (leave empty for the game's usual value)"}</p>
+    <div className="divide-y divide-accent/10">{rows.map(row => <div key={row.key} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+      <label htmlFor={`${prefix}-param-${row.boxes[0].name}`} className="min-w-0 text-[13px]">{row.label}{row.hint && <span className="block text-[11px] text-text-muted">{row.hint}</span>}</label>
+      <span className="inline-flex items-center gap-2">{row.boxes.map((param, index) => <span key={param.name} className="inline-flex items-center gap-2">{index > 0 && <span className="text-text-muted">–</span>}{box(param)}</span>)}<span className="w-12 text-[12px] text-text-muted">{row.unit}</span></span>
+    </div>)}</div>
+    {bad.length > 0 && <p role="alert" className="pb-1 text-[12px] text-red-400">{th ? "ใส่ตัวเลขตั้งแต่ค่าต่ำสุดขึ้นไป (จำนวนลูกเป็นจำนวนเต็ม)" : "Use numbers from the minimum up (whole numbers for balls)"}</p>}
+  </div>
 }
