@@ -69,7 +69,7 @@ export default function GameDefaultsManager({ productId, allGifts = [] }: { prod
         return
       }
       const next = data as GameDefaultsView
-      if (!next.ok || !next.document || !["roblox", "minecraft"].includes(next.platform)) { setNotice({ text: errorText({}), error: true }); return }
+      if (!next.ok || !next.document || !["roblox", "minecraft", "godot"].includes(next.platform)) { setNotice({ text: errorText({}), error: true }); return }
       const savedIntegration = next.integration || { schemaVersion: 1 as const, mode: "keyboard" as const, protocol: null, placeIds: [], universeId: null }
       let draft = next.document, draftIntegration = savedIntegration, expectedRevision = next.revision, expectedIntegrationRevision = next.integrationRevision || "", recovered = false
       if (recover) {

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto"
 import type { Prisma, PrismaClient } from "@prisma/client"
 import { GameDefaultsError, defaultsRecord, stableDefaultsJson, validateGameDefaults, type GameDefaultsDocument, type GameDefaultsPlatform, type GameDefaultsView } from "../tikkiesGameDefaults"
 import { inferFunctionCategory } from "../productFunctions"
+import { isGodotProgram } from "../godotPrograms"
 import { getImageUrl } from "../getImageUrl"
 import { TikkiesError } from "./tikkies"
 import { readTikkiesLibrary } from "./tikkiesLibrary"
@@ -23,7 +24,7 @@ async function product(db: Database, id: string) {
   checkId(id)
   const row = await db.products.findFirst({ where: { id }, select: { id: true, type: true, program_key: true } })
   if (!row) throw new GameDefaultsError("product_not_found", 404)
-  const platform: GameDefaultsPlatform | null = row.type === "roblox_whitelist" ? "roblox" : row.type === "desktop_program" && row.program_key === "ac_pig_panic" ? "minecraft" : null
+  const platform: GameDefaultsPlatform | null = row.type === "roblox_whitelist" ? "roblox" : row.type === "desktop_program" && row.program_key === "ac_pig_panic" ? "minecraft" : row.type === "desktop_program" && isGodotProgram(row.program_key) ? "godot" : null
   if (!platform) throw new GameDefaultsError("game_not_supported", 409)
   return { ...row, platform }
 }
@@ -59,6 +60,8 @@ async function legacy(db: Database, productId: string, platform: GameDefaultsPla
     const result = importGameDefaults({ platform, functions: data.functions })
     return { ...result, ...data, sourceRevision: null }
   }
+  // Godot games have no storefront Functions or .tikkies presets to import: start from an empty document.
+  if (platform === "godot") return { document: { schemaVersion: 1, platform, effects: [], actions: [] } as GameDefaultsDocument, warnings: [], ...data, sourceRevision: null }
   for (const preset of data.presets) {
     const file = await readLocalTikkiesPreset(preset, origin, options)
     if (!file) {

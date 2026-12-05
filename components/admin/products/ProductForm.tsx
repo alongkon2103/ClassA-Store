@@ -11,6 +11,7 @@ import { productSections, resolveProductTab, validateProductBasics, type Product
 import GiftManager from "./GiftManager"
 import PresetManager from "./PresetManager"
 import GameDefaultsManager from "./GameDefaultsManager"
+import { isGodotProgram } from "@/lib/godotPrograms"
 import FunctionManager from "./FunctionManager"
 import FeatureManager from "./FeatureManager"
 import ConsignmentManager from "./ConsignmentManager"
@@ -81,7 +82,7 @@ export default function ProductForm({ product, mode, allGifts, allPartners, init
     const copy = (thai: string, english: string) => th ? thai : english
     const isBundle = form.type === "bundle"
     // Independent editors operate on the persisted product, never an unsaved type/key.
-    const supportsGameDefaults = product?.type === "roblox_whitelist" || (product?.type === "desktop_program" && product?.program_key === "ac_pig_panic")
+    const supportsGameDefaults = product?.type === "roblox_whitelist" || (product?.type === "desktop_program" && (product?.program_key === "ac_pig_panic" || isGodotProgram(product?.program_key)))
     const sections = productSections({ editing: mode === "edit", bundle: isBundle, gameDefaults: supportsGameDefaults, th })
     const [selectedTab, setSelectedTab] = useState<ProductTab>(() => resolveProductTab(initialTab, sections))
     const activeTab = resolveProductTab(selectedTab, sections)

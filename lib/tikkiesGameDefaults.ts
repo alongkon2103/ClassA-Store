@@ -1,5 +1,6 @@
 // Product-scoped Tikkies defaults. Legacy storefront Functions stay independent.
-export type GameDefaultsPlatform = "roblox" | "minecraft"
+import { GODOT_COMMANDS } from "./godotPrograms"
+export type GameDefaultsPlatform = "roblox" | "minecraft" | "godot"
 export const GAME_COMMAND_INPUTS = ["robloxUsername", "chatText"] as const
 export type GameCommandInput = typeof GAME_COMMAND_INPUTS[number]
 export const isGameCommandInput = (value: unknown): value is GameCommandInput => GAME_COMMAND_INPUTS.some(input => input === value)
@@ -138,6 +139,11 @@ export function validateGameResponses(value: unknown, platform: GameDefaultsPlat
       if (row.type !== "gameEffect" || Object.keys(row).some(key => !["type", "event"].includes(key)) || !MINECRAFT_COMMANDS.some(command => command.key === row.event)) return unsupported()
       return { type: "gameEffect", event: row.event }
     }
+    // Godot PC games (lib/godotPrograms.ts): only the game's own events
+    if (platform === "godot") {
+      if (row.type !== "gameEffect" || Object.keys(row).some(key => !["type", "event"].includes(key)) || !GODOT_COMMANDS.some(command => command.key === row.event)) return unsupported()
+      return { type: "gameEffect", event: row.event }
+    }
     if (row.type === "robloxEvent") {
       if (Object.keys(row).some(key => !["type", "event", "input"].includes(key)) || typeof row.event !== "string" || !/^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/.test(row.event) || Object.hasOwn(row, "input") && !isGameCommandInput(row.input)) return unsupported()
       return { type: "robloxEvent", event: row.event, ...(isGameCommandInput(row.input) ? { input: row.input } : {}) }
@@ -178,7 +184,7 @@ export function gameEffectIdentity(effect: GameEffect): string {
 export function validateGameDefaults(value: unknown, options: { allowOverlappingActions?: boolean } = {}): GameDefaultsDocument {
   if (!safe(value) || !defaultsRecord(value) || new TextEncoder().encode(JSON.stringify(value)).byteLength > 2 * 1024 * 1024) return invalid()
   only(value, ["schemaVersion", "platform", "effects", "actions"])
-  if (value.schemaVersion !== 1 || typeof value.platform !== "string" || !["roblox", "minecraft"].includes(value.platform) || !Array.isArray(value.effects) || value.effects.length > 200 || !Array.isArray(value.actions) || value.actions.length > 200) return invalid()
+  if (value.schemaVersion !== 1 || typeof value.platform !== "string" || !["roblox", "minecraft", "godot"].includes(value.platform) || !Array.isArray(value.effects) || value.effects.length > 200 || !Array.isArray(value.actions) || value.actions.length > 200) return invalid()
   const platform = value.platform as GameDefaultsPlatform, ids = new Set<string>(), effectIdentities = new Set<string>(), commandInputs = new Map<string, unknown>()
   const effects: GameEffect[] = value.effects.map(row => {
     if (!defaultsRecord(row)) return invalid("effects")
