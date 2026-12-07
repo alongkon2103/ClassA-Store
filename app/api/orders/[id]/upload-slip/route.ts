@@ -175,7 +175,8 @@ export async function POST(
 
   // ─────────────────────────────
   // 7. Assign key
-  if (order.products.type === "bundle") {
+  // Bundles and desktop programs are account rights (no game key): the shared fulfillment grants them.
+  if (order.products.type === "bundle" || order.products.type === "desktop_program") {
     // Persist verified provider evidence before fulfillment, as PayPal capture does.
     await prisma.orders.update({ where: { id, status: "pending" }, data: { slip_image_url: slipUrl, slip_verified: true, trans_ref: transRef || null } })
     await fulfillPaidOrder(id)

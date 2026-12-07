@@ -1,4 +1,5 @@
 import {currentBundleBuyerRole,assertBundleQuote} from "@/lib/bundleBuyer"
+import { checkoutVariant, VARIANT_UNAVAILABLE } from "@/lib/checkoutVariant"
 import { membershipBasePriceThb, usesFixedMembershipUsd, isBoundMembershipQuote } from "@/lib/membershipPricing"
 // PayPal checkout — mirrors /api/checkout (Stripe) for the discount, premium,
 // and pending-order-reuse paths. Differences:
@@ -45,7 +46,8 @@ export async function POST(req: Request) {
 
     if (!whitelistUsername && product.type !== "bundle") return NextResponse.json({ error: "In-game username is required" }, { status: 400 })
 
-    const variant = product.product_variants.find((v) => v.id === variantId)
+    const variant = checkoutVariant(product, variantId)
+    if (variant === null) return NextResponse.json(VARIANT_UNAVAILABLE, { status: 400 })
     const bundleSnapshot = await prepareBundleCheckout(prisma, product, variant, { username: whitelistUsername, premium: isPremium, buyerRole: product.type === "bundle" ? await currentBundleBuyerRole(prisma,session.user) : session.user.role })
     let basePrice = variant ? Number(variant.price) : Number(product.price)
 

@@ -181,6 +181,7 @@ import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { evaluateDiscount, countUserRedemptions, releaseOrderDiscount } from "@/lib/discountCodes"
 import { prepareBundleCheckout, bundleCheckoutError } from "@/lib/bundleCheckout"
+import { checkoutVariant, VARIANT_UNAVAILABLE } from "@/lib/checkoutVariant"
 import { resolveReferralCodeId } from "@/lib/affiliateEarnings"
 import { getPaymentConfig, computeFeeAmount } from "@/lib/paymentConfig"
 import type { discount_codes } from "@prisma/client"
@@ -210,7 +211,8 @@ export async function POST(req: Request) {
     }
 
     // 2. ค้นหา Variant หลักที่เลือก
-    const variant = product.product_variants.find(v => v.id === variantId)
+    const variant = checkoutVariant(product, variantId)
+    if (variant === null) return NextResponse.json(VARIANT_UNAVAILABLE, { status: 400 })
     if (!whitelistUsername && product.type !== "bundle") return NextResponse.json({ error: "In-game username is required" }, { status: 400 })
     const bundleSnapshot = await prepareBundleCheckout(prisma, product, variant, { username: whitelistUsername, premium: isPremium, buyerRole: product.type === "bundle" ? await currentBundleBuyerRole(prisma,session.user) : session.user.role })
     let basePrice = variant ? Number(variant.price) : Number(product.price)

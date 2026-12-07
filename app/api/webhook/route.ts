@@ -1,5 +1,6 @@
 import { matchesBundleStripePayment } from "@/lib/bundlePayment"
 import { recordTikkiesReversal } from "@/lib/integrations/tikkiesReversal"
+import { desktopPurchaseExpiry } from "@/lib/desktopOrderAccess"
 // app/api/webhook/route.ts
 
 import { resolveTikkiesBinding } from "@/lib/integrations/tikkiesRoblox"
@@ -188,7 +189,10 @@ export async function POST(req: NextRequest) {
     if (["paid", "refunded", "revoked", "cancelled", "disputed"].includes(order.status)) return new Response("ok")
 
     // Permanent variants → year 9999; otherwise paid_at + duration_days.
-    const expiresAt = computeExpiresAt(order.product_variants)
+    // Desktop programs: a days package extends the buyer's current access instead of overwriting it.
+    const expiresAt = order.products.type === "desktop_program"
+      ? await desktopPurchaseExpiry(prisma, order.user_id, order.product_id, order.product_variants)
+      : computeExpiresAt(order.product_variants)
 
     // Check if we should increment discount_used
     const shouldIncrementDiscount = !!(

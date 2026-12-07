@@ -8,6 +8,7 @@
 // Entitlement lives in user_program_access (+ desktop_whitelist_grants pending).
 
 import { NextRequest, NextResponse } from "next/server"
+import { desktopPurchaseExpiry } from "@/lib/desktopOrderAccess"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { validateAdmin } from "@/lib/adminAuth"
@@ -42,10 +43,13 @@ export async function POST(req: NextRequest) {
     if (revoke) {
       await prisma.user_program_access.deleteMany({ where: { user_id: uid, product_id: product.id } })
     } else {
+      // "30 days" adds to the account's current access (purchase/membership time is kept) and never
+      // shortens permanent access; "permanent" is permanent.
+      const until = plan === "permanent" ? expiry! : await desktopPurchaseExpiry(prisma, uid, product.id, { duration_type: "days", duration_days: 30 })
       await prisma.user_program_access.upsert({
         where: { user_id_product_id: { user_id: uid, product_id: product.id } },
-        create: { user_id: uid, product_id: product.id, expires_at: expiry!, status: "ACTIVE" },
-        update: { expires_at: expiry!, status: "ACTIVE", updated_at: new Date() },
+        create: { user_id: uid, product_id: product.id, expires_at: until, status: "ACTIVE" },
+        update: { expires_at: until, status: "ACTIVE", updated_at: new Date() },
       })
     }
   }

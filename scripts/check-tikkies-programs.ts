@@ -54,9 +54,10 @@ async function main() {
       products: { findFirst: async () => ({ id: gameId, program_key: "golf_vacuum", is_active: isActive, name_th: "ดูดลูกกอล์ฟ", name_en: "Golf Vacuum Live" }) },
       user_program_access: { findUnique: async () => purchased },
       orders: { findMany: async () => [] },
+      // The Tikkies device lives in users.tikkies_hwid, apart from the store Desktop Program's users.hwid.
       users: {
-        findUnique: async () => ({ id: storeId, email: "member@example.com", nativeStatus, role, hwid }),
-        updateMany: async ({ data }: { data: { hwid: string } }) => { if (hwid !== null) return { count: 0 }; hwid = data.hwid; return { count: 1 } },
+        findUnique: async () => ({ id: storeId, email: "member@example.com", nativeStatus, role, hwid: "desktop-program-device-64", tikkies_hwid: hwid }),
+        updateMany: async ({ data }: { data: { tikkies_hwid: string } }) => { if (hwid !== null) return { count: 0 }; hwid = data.tikkies_hwid; return { count: 1 } },
       },
     }
     const identities = [{ provider: "google" as const, providerAccountId: "admin-subject" }]
@@ -64,13 +65,21 @@ async function main() {
     const issue = (over = {}) => { process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = membershipKeys; return P.issueTikkiesProgram(db as never, { ...input, ...over }, now, "https://aclassstore.com") }
     // coming soon: a tester (TIKKIES_TESTER_EMAILS, by store email, via a linked sign-in) plays it; nobody else gets it
     process.env.TIKKIES_TESTER_EMAILS = " other@example.com, MEMBER@example.com ,not-an-email"
+    // spec only (Tikkies showing the game page): spec.json link only, no licences, the PC is NOT bound
+    const view = await issue({ purpose: "spec" })
+    assert.equal("licence" in view, false); assert.equal("gameLicence" in view, false); assert.equal(hwid, null, "viewing the game does not bind the PC")
+    assert.deepEqual(view.files.map(f => [f.name, f.url === null]), [["GolfVacuum.exe", true], ["GolfVacuum.pck", true], ["spec.json", false]])
+    assert.equal(P.parseProgramRequest({ ...input, purpose: "spec" }).purpose, "spec")
+    assert.throws(() => P.parseProgramRequest({ ...input, purpose: "play" }), /invalid_input/)
     const m = await issue()
+    if (!m.gameLicence || !m.licence) throw new Error("a play manifest carries licences")
+    assert.equal(m.gameLicence.notAfter, "2026-12-06T00:00:00Z", "licences for the game last one day"); assert.equal(m.licence.notAfter, m.gameLicence.notAfter)
     assert.equal(m.programKey, "golf_vacuum"); assert.equal(m.engine, "godot"); assert.equal(m.access, "preview"); assert.equal(m.version, "0.1.0")
     assert.deepEqual(m.files.map(f => f.name), ["GolfVacuum.exe", "GolfVacuum.pck", "spec.json"])
     assert.equal(crypto.verify("sha256", Buffer.from(m.gameLicence.payload), rsa.publicKey, Buffer.from(m.gameLicence.signature, "base64")), true)
     const [body, sig] = m.licence.token.split(".")
     assert.equal(crypto.verify(null, Buffer.from(body, "base64url"), ed.publicKey, Buffer.from(sig, "base64url")), true)
-    assert.equal(hwid, "machine-12345678", "device bound like the Minecraft program")
+    assert.equal(hwid, "machine-12345678", "device bound (users.tikkies_hwid) like the Minecraft program; the Desktop Program's users.hwid is not in the way")
     await assert.rejects(issue({ machineId: "another-machine-1" }), /program_device_mismatch/)
     await assert.rejects(issue({ identities: undefined }), /game_not_found/, "a tester must come through a linked sign-in, not an email claim")
     process.env.TIKKIES_TESTER_EMAILS = "other@example.com"
@@ -79,6 +88,10 @@ async function main() {
     delete process.env.TIKKIES_TESTER_EMAILS; await assert.rejects(issue(), /game_not_found/, "no testers set: nobody")
     process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = ""; membershipKeys = ""
     await assert.rejects(issue(), /game_not_found/, "inactive, not coming soon, not released: hidden")
+    purchased = { status: "ACTIVE", expires_at: new Date("2027-06-01T00:00:00Z") }
+    assert.equal((await issue()).access, "purchase", "taken off sale: an account that bought it still plays it")
+    purchased = { status: "REVOKED", expires_at: new Date("2027-06-01T00:00:00Z") }; await assert.rejects(issue(), /game_not_found/, "taken off sale: a refunded buyer gets nothing")
+    purchased = null
     // released to members: the product stays inactive (never sold alone), key in TIKKIES_MEMBERSHIP_PROGRAM_KEYS
     membershipKeys = "golf_vacuum"
     await assert.rejects(issue(), /game_not_owned/, "no membership, no purchase")
@@ -96,13 +109,14 @@ async function main() {
     const { readTikkiesLibrary } = await import("../lib/integrations/tikkiesLibrary")
     const product = { id: gameId, slug: "golf-vacuum-live", name_th: "Golf Vacuum Live", name_en: "Golf Vacuum Live", description_th: "", description_en: "", type: "desktop_program",
       info_page_url: null, roblox_place_ids: [], program_key: "golf_vacuum", product_images: [] }
-    let libRole = "admin"
+    let libRole = "admin", libPurchased: { status: string; expires_at: Date } | null = null
     const libDb = {
       $queryRaw: async () => [{ id: storeId, email: "member@example.com", nativeStatus: "ACTIVE", hwid: null }],
       accounts: { findMany: async () => [{ user_id: storeId }] },
       users: { findUnique: async () => ({ id: storeId, email: "member@example.com", nativeStatus: "ACTIVE", hwid: null, role: libRole }) },
-      products: { findMany: async ({ where }: { where: { is_active?: boolean; type?: unknown } }) => where.is_active === false && where.type === "desktop_program" ? [product] : [] },
-      orders: { findMany: async () => [] }, user_program_access: { findMany: async () => [], findUnique: async () => null },
+      products: { findMany: async ({ where }: { where: { is_active?: boolean; type?: unknown; AND?: unknown[] } }) =>
+        where.AND ? (libPurchased?.status === "ACTIVE" ? [product] : []) : where.is_active === false && where.type === "desktop_program" ? [product] : [] },
+      orders: { findMany: async () => [] }, user_program_access: { findMany: async () => [], findUnique: async () => libPurchased },
       point_redemptions: { findMany: async () => [] }, user_whitelist_access: { findMany: async () => [] },
     }
     const lib = () => readTikkiesLibrary(libDb as never, "member@example.com", now, "https://aclassstore.com", undefined, identities)
@@ -120,6 +134,9 @@ async function main() {
     assert.equal(row.comingSoon, undefined); assert.equal(row.access, "locked", "released, but this customer has no membership")
     process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = ""
     assert.equal((await lib()).games.some((g: { id: string }) => g.id === gameId), false, "unreleased and not coming soon: hidden")
+    libPurchased = { status: "ACTIVE", expires_at: new Date("2027-06-01T00:00:00Z") }
+    row = (await lib()).games.find((g: { id: string }) => g.id === gameId) as Record<string, unknown>
+    assert.equal(row?.access, "owned", "taken off sale: still listed for the account that bought it")
     console.log("PASS tikkies programs: files, signed downloads, RSA game licence, coming soon for testers only, membership/purchase access, device binding")
   } finally { fs.rmSync(temporary, { recursive: true, force: true }) }
 }

@@ -15,7 +15,8 @@ let programs = [{ product_id: other, status: "ACTIVE", expires_at: future }]
 let rewards: { result: unknown }[] = []
 const db = {
   $queryRaw: async (query: TemplateStringsArray, ...values: unknown[]) => { if (query.join("?").includes("product_tikkies_integrations")) return []; assert.match(query.join("?"), /lower\(btrim\(email\)\)/); assert.equal(values[0], "buyer@example.com"); return customers },
-  products: { findMany: async (q: { where: { is_active: boolean } }) => { assert.equal(q.where.is_active, true); return [product, { ...product, id: other, slug: "pig-panic", name_en: "AC Pig Panic", type: "desktop_program", info_page_url: "" }] } },
+  // where.AND = programs taken off sale that this customer still owns (none here); every other listing is active products only.
+  products: { findMany: async (q: { where: { is_active: boolean; AND?: unknown[] } }) => { if (q.where.AND) return []; assert.equal(q.where.is_active, true); return [product, { ...product, id: other, slug: "pig-panic", name_en: "AC Pig Panic", type: "desktop_program", info_page_url: "" }] } },
   orders: { findMany: async (q: { where: { user_id: string } }) => { assert.equal(q.where.user_id, "customer"); return orders } },
   user_whitelist_access: { findMany: async () => grants }, user_program_access: { findMany: async () => programs }, point_redemptions: { findMany: async () => rewards },
 } as unknown as Prisma.TransactionClient

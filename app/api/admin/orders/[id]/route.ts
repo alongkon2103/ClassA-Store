@@ -7,6 +7,7 @@ import { reverseAffiliateEarning } from "@/lib/affiliateEarnings"
 import { awardPointsForOrder, reversePointsForOrder } from "@/lib/points"
 import { fulfillPaidOrder } from "@/lib/orderFulfillment"
 import { reverseBundleInTransaction } from "@/lib/bundleReversal"
+import { reverseDesktopOrderInTransaction } from "@/lib/desktopOrderAccess"
 
 const RELEASE_DISCOUNT_STATUSES = new Set(["expired", "cancelled"])
 
@@ -43,13 +44,21 @@ export async function PATCH(
   if (order.bundle_parent_id) return NextResponse.json({ error: "Manage this game through its bundle purchase" }, { status: 409 })
 
   if (["refunded", "revoked", "disputed"].includes(body.status)) {
-    if (!["roblox_whitelist", "bundle"].includes(order.products.type)) return NextResponse.json({ error: "Reversal requires a game or bundle order" }, { status: 400 })
+    if (!["roblox_whitelist", "bundle", "desktop_program"].includes(order.products.type)) return NextResponse.json({ error: "Reversal requires a game or bundle order" }, { status: 400 })
     await recordTikkiesReversal(id, body.status, admin.session!.user.id)
     return NextResponse.json({ ok: true })
   }
   if (["refunded", "revoked", "disputed"].includes(order.status) && body.status && body.status !== order.status) return NextResponse.json({ error: "Reversed orders cannot be reopened; grant a new order after review" }, { status: 409 })
 
   const becomingPaid = body.status === "paid" && order.status !== "paid"
+  // A desktop program's right is the buyer's account row: marking it paid runs the normal fulfillment
+  // (row, discount quota, commission, points) instead of only flipping the status.
+  if (order.products.type === "desktop_program" && becomingPaid) {
+    if (["refunded", "revoked", "disputed", "cancelled"].includes(order.status)) return NextResponse.json({ error: "Reversed orders cannot be reopened; grant a new order after review" }, { status: 409 })
+    if (!order.user_id) return NextResponse.json({ error: "This order has no store account; grant the program from Desktop › Users" }, { status: 400 })
+    await fulfillPaidOrder(id)
+    return NextResponse.json({ ok: true })
+  }
   if (order.products.type === "bundle") {
     if (body.status === "paid") {
       if (["refunded", "revoked", "disputed", "cancelled", "expired"].includes(order.status)) return NextResponse.json({ error: "Reversed orders cannot be reopened" }, { status: 409 })
@@ -114,6 +123,10 @@ export async function PATCH(
         updated_at: new Date(),
       },
     })
+
+    if (order.products.type === "desktop_program" && order.status === "paid" && shouldReverseEarning) {
+      await reverseDesktopOrderInTransaction(tx, { id, user_id: order.user_id, product_id: order.product_id })
+    }
 
     if (shouldIncrementDiscount) {
       await tx.product_variants.update({

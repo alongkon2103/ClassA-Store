@@ -3,11 +3,14 @@ import { createRequire } from "node:module"
 import { NextRequest } from "next/server"
 const require = createRequire(import.meta.url)
 const stub = (path: string, exports: unknown) => { const file=require.resolve(path); require.cache[file]={id:file,filename:file,loaded:true,exports} as NodeModule }
+let programRow: { status: string; expires_at: Date; updated_at?: Date } | null = null, otherOrders: { expires_at: Date }[] = []
 let status="paid", orderFound=true, writes=0, sharedWrites=0, reversals=0, signatureValid=true, event: unknown
 const order={ id:"order-1", product_id:"game-1", whitelisted_username:"Player", user_id:"customer-1", users:{accounts:[]}, products:{type:"roblox_whitelist"} }
 const db={
- orders:{findUnique:async()=>orderFound?{...order,status}:null,findFirst:async()=>orderFound?{...order,status}:null,findMany:async()=>[],update:async({data}:{data:{status?:string}})=>{writes++;status=data.status??status;return {...order,status}}},
+ orders:{findUnique:async()=>orderFound?{...order,status}:null,findFirst:async()=>orderFound?{...order,status}:null,findMany:async(q?:{where?:{id?:{not?:string}}})=>q?.where?.id?.not===order.id?otherOrders:[],update:async({data}:{data:{status?:string}})=>{writes++;status=data.status??status;return {...order,status}}},
  user_whitelist_access:{updateMany:async()=>{sharedWrites++;return {count:1}}},
+ // The buyer's desktop program row (single-game purchases): a refund recomputes it from the orders that still grant it.
+ user_program_access:{findUnique:async()=>programRow,update:async({data}:{data:{status:string;expires_at?:Date}})=>{programRow={...programRow!,...data};return programRow}},
  $queryRaw:async()=>[{id:"shared-grant"}], $executeRaw:async()=>0,
  $transaction:async(fn:(tx:unknown)=>Promise<unknown>)=>{assert.equal(typeof fn,"function","Replayed payment must not grant access");return fn(db)},
 }
@@ -54,8 +57,16 @@ async function check(){
  orderFound=false;event={type:"charge.refunded",data:{object:{payment_intent:"pi-1",amount_refunded:100}}};assert.equal((await stripeRoute.POST(request({}))).status,503,"Unmapped verified reversal must not be lost")
  orderFound=true;status="refunded";event={type:"checkout.session.completed",data:{object:{payment_status:"paid",metadata:{orderId:order.id,productId:order.product_id,isUpgrade:"true"}}}}
  assert.equal((await stripeRoute.POST(request({}))).status,200,"Premium payment replay cannot resurrect refunded access");assert.equal(status,"refunded")
- order.products.type="desktop_program";status="paid";const writesBefore=writes
- assert.equal(await recordTikkiesReversal(order.id,"refunded"),false);assert.equal(writes,writesBefore,"Game integration must not alter desktop program orders")
+ // Single desktop program purchase: a verified refund marks the order and takes the program back,
+ // unless another order (e.g. a membership game or a second purchase) still grants it.
+ order.products.type="desktop_program";status="paid"
+ const future=new Date(Date.now()+30*86400000), later=new Date(Date.now()+60*86400000)
+ programRow={status:"ACTIVE",expires_at:new Date("9999-12-31T00:00:00Z")};otherOrders=[]
+ assert.equal(await recordTikkiesReversal(order.id,"refunded"),true);assert.equal(status,"refunded");assert.equal(programRow.status,"REVOKED","a refunded purchase no longer plays")
+ status="paid";programRow={status:"ACTIVE",expires_at:new Date("9999-12-31T00:00:00Z")};otherOrders=[{expires_at:future},{expires_at:later}]
+ assert.equal(await recordTikkiesReversal(order.id,"disputed"),true);assert.equal(status,"disputed")
+ assert.deepEqual(programRow,{status:"ACTIVE",expires_at:later,updated_at:programRow.updated_at},"the latest remaining order keeps its own term")
+ const writesBefore=writes;await recordTikkiesReversal(order.id,"refunded");assert.equal(status,"refunded","a refund still overrides a dispute");assert.equal(writes,writesBefore+1)
  console.log("Tikkies payments: verified refunds/disputes, retry ordering, independent grants, and terminal replay guards OK")
 }
 check().catch(e=>{console.error(e);process.exitCode=1})

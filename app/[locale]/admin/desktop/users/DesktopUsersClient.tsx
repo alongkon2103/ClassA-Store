@@ -15,6 +15,7 @@ type DesktopUser = {
   avatar: string | null
   role: Role
   hwid: string | null
+  tikkies_hwid: string | null
   lastSeen: string | null
   isOnlineDesktop: boolean
   nativeStatus: string
@@ -98,7 +99,8 @@ export default function DesktopUsersClient({ users, pendingGrants, programs, acc
       .filter((u) =>
         u.username.toLowerCase().includes(search.toLowerCase()) ||
         (u.email ?? "").toLowerCase().includes(search.toLowerCase()) ||
-        (u.hwid ?? "").toLowerCase().includes(search.toLowerCase())
+        (u.hwid ?? "").toLowerCase().includes(search.toLowerCase()) ||
+        (u.tikkies_hwid ?? "").toLowerCase().includes(search.toLowerCase())
       )
   }, [users, search, filter])
 
@@ -304,10 +306,20 @@ export default function DesktopUsersClient({ users, pendingGrants, programs, acc
 
                 {/* HWID */}
                 <td className="px-4 py-4">
-                  {u.hwid ? (
-                    <code className="text-[10px] bg-white/5 px-2 py-1 rounded border border-white/5 text-text-muted truncate max-w-[120px] inline-block">
-                      {u.hwid}
-                    </code>
+                  {/* Desktop Program device (users.hwid) and Tikkies games device (users.tikkies_hwid) are separate. */}
+                  {u.hwid || u.tikkies_hwid ? (
+                    <div className="flex flex-col gap-1">
+                      {u.hwid && (
+                        <code title="Desktop Program" className="text-[10px] bg-white/5 px-2 py-1 rounded border border-white/5 text-text-muted truncate max-w-[140px] inline-block">
+                          Desktop: {u.hwid}
+                        </code>
+                      )}
+                      {u.tikkies_hwid && (
+                        <code title="Tikkies" className="text-[10px] bg-white/5 px-2 py-1 rounded border border-white/5 text-text-muted truncate max-w-[140px] inline-block">
+                          Tikkies: {u.tikkies_hwid}
+                        </code>
+                      )}
+                    </div>
                   ) : (
                     <span className="text-[11px] text-text-muted/40 italic">Not Bound</span>
                   )}
@@ -363,7 +375,7 @@ export default function DesktopUsersClient({ users, pendingGrants, programs, acc
                     </button>
                     <button
                       onClick={() => handleResetHWID(u.id, u.username)}
-                      disabled={loadingId === u.id || !u.hwid}
+                      disabled={loadingId === u.id || (!u.hwid && !u.tikkies_hwid)}
                       className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-4 py-2 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition disabled:opacity-30 disabled:hover:bg-transparent"
                     >
                       {loadingId === u.id ? (

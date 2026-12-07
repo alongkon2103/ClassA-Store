@@ -22,6 +22,7 @@ export default async function AdminDesktopUsersPage({
         avatar: true,
         role: true,
         hwid: true,
+        tikkies_hwid: true,
         lastSeen: true,
         isOnlineDesktop: true,
         nativeStatus: true,

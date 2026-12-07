@@ -33,6 +33,9 @@ const VERSION = /^[A-Za-z0-9._+-]{1,40}$/
 const SHA256 = /^[a-f0-9]{64}$/
 const MAX_FILE = 2 * 1024 * 1024 * 1024
 const DOWNLOAD_TTL_MS = 5 * 60 * 1000
+// Licences handed to a Godot game last one day at most: Tikkies renews them every 20 minutes while the
+// game runs, so a copied licence or a revoked account stops working within a day instead of three.
+const GAME_LICENCE_MS = 24 * 3600 * 1000
 const PROGRAM_DIR = () => process.env.DESKTOP_PROGRAM_DIR || path.join(process.cwd(), "storage", "program")
 
 export function membershipProgramKeys(): Set<string> {
@@ -139,16 +142,19 @@ export async function readProgramAccess(db: Prisma.TransactionClient, customer: 
 }
 
 // ── manifest ───────────────────────────────────────────────────────────────────
-export type ProgramRequest = { email: string; productId: string; machineId: string; identities?: Identity[] }
+// purpose "spec": Tikkies only wants spec.json to show the game's page (events/settings). That answer has
+// no licences, signs a download link for spec.json only, and does not bind the PC: looking at a game on
+// another computer must not lock the account to it. Playing (no purpose) checks and binds the PC.
+export type ProgramRequest = { email: string; productId: string; machineId: string; identities?: Identity[]; purpose?: "spec" }
 export function parseProgramRequest(body: unknown): ProgramRequest {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new TikkiesError("invalid_input", 400)
   const row = body as Record<string, unknown>
-  if (Object.keys(row).some(key => !["email", "productId", "machineId", "identities"].includes(key)) ||
+  if (Object.keys(row).some(key => !["email", "productId", "machineId", "identities", "purpose"].includes(key)) || (row.purpose !== undefined && row.purpose !== "spec") ||
       typeof row.email !== "string" || row.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email.trim()) ||
       typeof row.productId !== "string" || !UUID.test(row.productId) ||
       typeof row.machineId !== "string" || !/^[A-Za-z0-9._:-]{8,256}$/.test(row.machineId)) throw new TikkiesError("invalid_input", 400)
   return { email: row.email.trim().toLowerCase(), productId: row.productId.toLowerCase(), machineId: row.machineId,
-    ...(row.identities === undefined ? {} : { identities: parseIdentities({ identities: row.identities }) }) }
+    ...(row.identities === undefined ? {} : { identities: parseIdentities({ identities: row.identities }) }), ...(row.purpose === "spec" ? { purpose: "spec" as const } : {}) }
 }
 
 /** Called within a DB transaction (a failed check rolls back a new device binding). */
@@ -164,40 +170,61 @@ export async function issueTikkiesProgram(db: Prisma.TransactionClient, input: P
   const product = await db.products.findFirst({ where: { id: input.productId, type: "desktop_program" }, select: { id: true, program_key: true, is_active: true, name_th: true, name_en: true } })
   if (!product || !isProgramKey(product.program_key)) throw new TikkiesError("game_not_found", 404)
   const comingSoon = !product.is_active && comingSoonProductIds().has(product.id)
-  if (!product.is_active && !comingSoon && !membershipProgramKeys().has(product.program_key)) throw new TikkiesError("game_not_found", 404)
+  const listed = product.is_active || comingSoon || membershipProgramKeys().has(product.program_key)
   const preview = comingSoon && isGameTester(customer, input.identities)
   // A coming soon game does not exist for anyone but its testers (the library does not list it either).
   if (comingSoon && !preview) throw new TikkiesError("game_not_found", 404)
   const access = await readProgramAccess(db, customer, product, now, input.identities, preview)
+  // A program taken off sale (inactive, not coming soon, not a membership game) stays playable by the
+  // accounts that already bought it, and does not exist for anyone else.
+  if (!listed && access.via !== "purchase") throw new TikkiesError("game_not_found", 404)
   if (access.access === "revoked") throw new TikkiesError("account_blocked", 403)
   if (access.access === "expired") throw new TikkiesError("game_access_expired", 403)
   if (access.access !== "owned" || !access.expiresAt) throw new TikkiesError("game_not_owned", 403)
   if (access.expiresAt.getTime() <= now.getTime() + 1000) throw new TikkiesError("game_access_expired", 403)
-  if (customer.hwid !== null && customer.hwid !== input.machineId) throw new TikkiesError("program_device_mismatch", 409)
-
-  const release = readProgramRelease(product.program_key)
-  if (!release) throw new TikkiesError("program_files_unavailable", 503)
-  if (customer.hwid === null) {
-    try {
-      const claimed = await db.users.updateMany({ where: { id: customer.id, hwid: null }, data: { hwid: input.machineId } })
-      if (claimed.count !== 1) {
-        const current = await db.users.findUnique({ where: { id: customer.id }, select: { hwid: true } })
-        if (current?.hwid !== input.machineId) throw new TikkiesError("program_device_mismatch", 409)
-      }
-    } catch (error) {
-      if ((error as { code?: string }).code === "P2002") throw new TikkiesError("program_device_in_use", 409)
-      throw error
+  const expiry = access.expiresAt.getUTCFullYear() >= 9000 ? PERMANENT : access.expiresAt
+  const name = (product.name_th || product.name_en).slice(0, 300), key = product.program_key
+  if (input.purpose === "spec") {
+    const release = readProgramRelease(key)
+    if (!release) throw new TikkiesError("program_files_unavailable", 503)
+    return {
+      schemaVersion: 1, purpose: "spec" as const, gameId: product.id, name, programKey: key, engine: PROGRAMS[key].engine, version: release.version, access: access.via,
+      files: release.files.map(f => ({ ...f, url: f.name === "spec.json" ? signProgramDownload(store, customer.id, key, release.version, f.name, now.getTime()) : null })),
+      expiresAt: expiry.getUTCFullYear() >= 9000 ? null : expiry.toISOString(),
     }
   }
-  const expiry = access.expiresAt.getUTCFullYear() >= 9000 ? PERMANENT : access.expiresAt
-  const licence = signLicence(customer.id, expiry, now)
-  const gameLicence = signGameLicence(product.program_key, customer.id, expiry, now)
+  // One PC per account for Tikkies games (users.tikkies_hwid). The store Desktop Program binds users.hwid,
+  // a separate device, so neither app locks the other out.
+  const device = await db.users.findUnique({ where: { id: customer.id }, select: { tikkies_hwid: true } })
+  const bound = device?.tikkies_hwid ?? null
+  if (bound !== null && bound !== input.machineId) throw new TikkiesError("program_device_mismatch", 409)
+
+  const release = readProgramRelease(key)
+  if (!release) throw new TikkiesError("program_files_unavailable", 503)
+  if (bound === null) await claimTikkiesDevice(db, customer.id, input.machineId, "program")
+  const licenceUntil = new Date(Math.min(expiry.getTime(), now.getTime() + GAME_LICENCE_MS))
+  const licence = signLicence(customer.id, licenceUntil, now)
+  const gameLicence = signGameLicence(key, customer.id, licenceUntil, now)
   return {
-    schemaVersion: 1, gameId: product.id, name: (product.name_th || product.name_en).slice(0, 300), programKey: product.program_key,
-    engine: PROGRAMS[product.program_key].engine, version: release.version, access: access.via,
-    files: release.files.map(f => ({ ...f, url: signProgramDownload(store, customer.id, product.program_key as ProgramKey, release.version, f.name, now.getTime()) })),
+    schemaVersion: 1, gameId: product.id, name, programKey: key,
+    engine: PROGRAMS[key].engine, version: release.version, access: access.via,
+    files: release.files.map(f => ({ ...f, url: signProgramDownload(store, customer.id, key, release.version, f.name, now.getTime()) })),
     licence: { token: licence.token, notAfter: licence.notAfter, account: customer.id },
     gameLicence: { payload: gameLicence.payload, signature: gameLicence.signature, notAfter: gameLicence.notAfter },
     expiresAt: expiry.getUTCFullYear() >= 9000 ? null : expiry.toISOString(),
+  }
+}
+
+/** First play binds the account to this PC (users.tikkies_hwid); one PC holds one account. */
+export async function claimTikkiesDevice(db: Prisma.TransactionClient, userId: string, machineId: string, kind: "program" | "minecraft") {
+  try {
+    const claimed = await db.users.updateMany({ where: { id: userId, tikkies_hwid: null }, data: { tikkies_hwid: machineId } })
+    if (claimed.count !== 1) {
+      const current = await db.users.findUnique({ where: { id: userId }, select: { tikkies_hwid: true } })
+      if (current?.tikkies_hwid !== machineId) throw new TikkiesError(`${kind}_device_mismatch`, 409)
+    }
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2002") throw new TikkiesError(`${kind}_device_in_use`, 409)
+    throw error
   }
 }

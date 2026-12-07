@@ -14,6 +14,7 @@ import { awardPointsForOrder } from "@/lib/points"
 import { prepareAffiliateEarning } from "@/lib/affiliateEarnings"
 import { notify } from "@/lib/notifications"
 import { fulfillPaidBundleOrder } from "@/lib/paidBundleOrder"
+import { desktopPurchaseExpiry } from "@/lib/desktopOrderAccess"
 
 const PERMANENT_EXPIRES_AT = new Date("9999-12-31T00:00:00.000Z")
 
@@ -46,7 +47,11 @@ export async function fulfillPaidOrder(orderId: string, opts?: { isPremium?: boo
   const robloxBinding = order.products.type === "roblox_whitelist" ? await resolveTikkiesBinding(order.whitelisted_username, order) : {}
 
   const isPremium = opts?.isPremium ?? !!order.is_premium_order
-  const expiresAt = computeExpiresAt(order.product_variants)
+  const isDesktop = order.products.type === "desktop_program"
+  // Desktop programs: a days package extends the buyer's current access instead of overwriting it.
+  const expiresAt = isDesktop && order.user_id
+    ? await desktopPurchaseExpiry(prisma, order.user_id, order.product_id, order.product_variants)
+    : computeExpiresAt(order.product_variants)
 
   const shouldIncrementDiscount = !!(
     order.variant_id &&
@@ -64,7 +69,6 @@ export async function fulfillPaidOrder(orderId: string, opts?: { isPremium?: boo
   // Entitlement write branches on product type:
   //   roblox_whitelist → user_whitelist_access keyed by ign (unchanged)
   //   desktop_program  → user_program_access for the buyer (needs a user_id)
-  const isDesktop = order.products.type === "desktop_program"
   const entitlementOps: Prisma.PrismaPromise<unknown>[] =
     isDesktop
       ? (order.user_id

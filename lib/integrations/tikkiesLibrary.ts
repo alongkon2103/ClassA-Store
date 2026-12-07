@@ -248,10 +248,24 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
       expiresAt: verdict.expiresAt && verdict.expiresAt.getUTCFullYear() < 9000 ? verdict.expiresAt.toISOString() : null, purchasedAccounts: [], launch: null,
       integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string } }
   }))
+  // A program taken off sale (inactive, not coming soon, not a membership game) stays listed, and playable,
+  // for the accounts that bought it (the manifest applies the same rule).
+  const memberKeys = membershipProgramKeys()
+  const withdrawn = customer && customer.nativeStatus !== "KICKED" ? await db.products.findMany({ where: { AND: [
+    { is_active: false, type: "desktop_program", program_key: { in: Object.keys(PROGRAMS).filter(key => !memberKeys.has(key)) } },
+    { id: { notIn: [...soonIds] } }, ...(productId ? [{ id: productId.toLowerCase() }] : []),
+    { user_program_access: { some: { user_id: customer.id, status: "ACTIVE", expires_at: { gt: now } } } },
+  ] }, take: 50, select: libraryProductSelect }) : []
+  const ownedPrograms = await Promise.all(withdrawn.filter(p => isProgramKey(p.program_key)).map(async product => {
+    const verdict = await readProgramAccess(db, customer, product, now, identities)
+    return { ...libraryProductDetails(product, origin), platform: "program" as const, access: verdict.access,
+      expiresAt: verdict.expiresAt && verdict.expiresAt.getUTCFullYear() < 9000 ? verdict.expiresAt.toISOString() : null, purchasedAccounts: [], launch: null,
+      integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string } }
+  }))
   const programDrafts = draftPrograms.slice(0, Math.max(0, 500 - resultGames.length - draftGames.length - releasedPrograms.length)).map(product => ({
     ...libraryProductDetails(product, origin), platform: "program" as const, access: "locked" as const, comingSoon: true as const, expiresAt: null,
     purchasedAccounts: [], launch: null, integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string },
     preview: true as const,
   }))
-  return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...releasedPrograms, ...draftGames, ...programDrafts] }
+  return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...releasedPrograms, ...ownedPrograms, ...draftGames, ...programDrafts] }
 }

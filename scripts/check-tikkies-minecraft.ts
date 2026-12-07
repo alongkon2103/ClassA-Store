@@ -26,8 +26,9 @@ async function main() {
       products: { findFirst: async () => active ? { id: gameId, name_th: "AC Pig Panic", name_en: "AC Pig Panic", program_key: supported ? "ac_pig_panic" : "unknown" } : null },
       user_program_access: { findUnique: async () => ({ status, expires_at: expiry }) },
       users: {
-        updateMany: async ({ where, data }: { where: { id: string; hwid: null }; data: { hwid: string } }) => { assert.equal(where.id, storeId); assert.equal(where.hwid, null); if (machineTaken) throw Object.assign(new Error("unique HWID"), { code: "P2002" }); if (raced) { hwid = "racing-machine"; return { count: 0 } }; if (hwid !== null) return { count: 0 }; hwid = data.hwid; binds++; return { count: 1 } },
-        findUnique: async () => ({ id:storeId,email:"current-store@example.test",nativeStatus,hwid }),
+        // Tikkies binds users.tikkies_hwid; the store Desktop Program's users.hwid is a different device and never blocks it.
+        updateMany: async ({ where, data }: { where: { id: string; tikkies_hwid: null }; data: { tikkies_hwid: string } }) => { assert.equal(where.id, storeId); assert.equal(where.tikkies_hwid, null); if (machineTaken) throw Object.assign(new Error("unique HWID"), { code: "P2002" }); if (raced) { hwid = "racing-machine"; return { count: 0 } }; if (hwid !== null) return { count: 0 }; hwid = data.tikkies_hwid; binds++; return { count: 1 } },
+        findUnique: async () => ({ id:storeId,email:"current-store@example.test",nativeStatus,hwid:"desktop-program-device-0123456789abcdef",tikkies_hwid:hwid }),
       },
     }
     const identityDb={...db,accounts:{findMany:async()=>[{user_id:storeId}]}}

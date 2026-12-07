@@ -159,6 +159,9 @@ export const authOptions: AuthOptions = {
                     try {
                         const grants = await prisma.desktop_whitelist_grants.findMany({ where: { email } })
                         for (const grant of grants) {
+                            // A pending grant never shortens access the account already has (e.g. permanent).
+                            const current = await prisma.user_program_access.findUnique({ where: { user_id_product_id: { user_id: dbUser.id, product_id: grant.product_id } }, select: { status: true, expires_at: true } })
+                            if (current && current.status === "ACTIVE" && current.expires_at >= grant.expires_at) continue
                             await prisma.user_program_access.upsert({
                                 where: { user_id_product_id: { user_id: dbUser.id, product_id: grant.product_id } },
                                 create: { user_id: dbUser.id, product_id: grant.product_id, expires_at: grant.expires_at, status: "ACTIVE" },

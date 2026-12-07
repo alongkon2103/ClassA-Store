@@ -12,11 +12,11 @@ export async function POST(
 
   const { id } = await params
 
-  // Unbind the device AND kill any active desktop sessions so the old machine
-  // can't keep using its tokens (verifyAccessToken also rejects on the hwid
-  // mismatch, but revoking makes the intent explicit and clears the UI).
+  // Unbind both devices — the store Desktop Program's (hwid) and the Tikkies games' (tikkies_hwid) — AND
+  // kill any active desktop sessions so the old machine can't keep using its tokens (verifyAccessToken also
+  // rejects on the hwid mismatch, but revoking makes the intent explicit and clears the UI).
   const [user] = await prisma.$transaction([
-    prisma.users.update({ where: { id }, data: { hwid: null, isOnlineDesktop: false } }),
+    prisma.users.update({ where: { id }, data: { hwid: null, tikkies_hwid: null, isOnlineDesktop: false } }),
     prisma.desktop_tokens.updateMany({ where: { user_id: id, revoked: false }, data: { revoked: true } }),
   ])
 

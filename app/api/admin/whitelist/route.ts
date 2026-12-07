@@ -59,6 +59,8 @@ export async function POST(req: Request) {
             })
             const product = await tx.products.findUnique({ where: { id: productId }, select: { type: true } })
             if (!product) throw new WhitelistGrantInputError('Selected product does not exist')
+            // PC programs are granted to a store account (Desktop › Users), not to an in-game name.
+            if (product.type === 'desktop_program') throw new WhitelistGrantInputError('PC programs are granted from Desktop › Users')
             if (product.type === 'bundle') return grantManualBundle(tx, {
                 productId, userId: recipientId, email, ign, durationDays, isPermanent,
                 actorId: adminCheck.session!.user.id, robloxBinding,
