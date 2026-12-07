@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client"
 import { TikkiesError } from "./tikkies"
 import { getBasePlugin, buildWatermarkedJar, signDownload } from "../desktopPlugin"
 import { signLicence } from "../desktopLicence"
-import { claimTikkiesDevice } from "./tikkiesPrograms"
+import { claimTikkiesDevice, readTikkiesDevice } from "./tikkiesDevice"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const supported = { ac_pig_panic: { minecraftVersion: "1.21.4", javaMajor: 21, pluginFilename: "ACPigPanic.jar", pluginFolder: "ACPigPanic" } } as const
@@ -37,8 +37,7 @@ export async function issueTikkiesMinecraft(db: Prisma.TransactionClient, input:
   if (!entitlement || entitlement.status !== "ACTIVE") throw new TikkiesError("game_not_owned", 403)
   if (entitlement.expires_at.getTime() <= now.getTime() + 1000) throw new TikkiesError("game_access_expired", 403)
   // Same Tikkies PC binding as the Godot programs (users.tikkies_hwid), apart from the store Desktop Program's users.hwid.
-  const device = await db.users.findUnique({ where: { id: customer.id }, select: { tikkies_hwid: true } })
-  const bound = device?.tikkies_hwid ?? null
+  const bound = await readTikkiesDevice(db, customer.id)
   if (bound !== null && bound !== input.machineId) throw new TikkiesError("minecraft_device_mismatch", 409)
 
   const meta = getBasePlugin(product.program_key)

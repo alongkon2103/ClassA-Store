@@ -21,6 +21,7 @@ import { TikkiesError, parseIdentities, type Identity } from "./tikkies"
 import { resolveTikkiesCustomer } from "./tikkiesCustomer"
 import { readTikkiesMembership } from "./tikkiesMembership"
 import { signLicence, LICENCE_MAX_DAYS } from "../desktopLicence"
+import { claimTikkiesDevice, readTikkiesDevice } from "./tikkiesDevice"
 
 export const PROGRAMS = {
   golf_vacuum: { engine: "godot", files: ["GolfVacuum.exe", "GolfVacuum.pck", "spec.json"] },
@@ -195,8 +196,7 @@ export async function issueTikkiesProgram(db: Prisma.TransactionClient, input: P
   }
   // One PC per account for Tikkies games (users.tikkies_hwid). The store Desktop Program binds users.hwid,
   // a separate device, so neither app locks the other out.
-  const device = await db.users.findUnique({ where: { id: customer.id }, select: { tikkies_hwid: true } })
-  const bound = device?.tikkies_hwid ?? null
+  const bound = await readTikkiesDevice(db, customer.id)
   if (bound !== null && bound !== input.machineId) throw new TikkiesError("program_device_mismatch", 409)
 
   const release = readProgramRelease(key)
@@ -212,19 +212,5 @@ export async function issueTikkiesProgram(db: Prisma.TransactionClient, input: P
     licence: { token: licence.token, notAfter: licence.notAfter, account: customer.id },
     gameLicence: { payload: gameLicence.payload, signature: gameLicence.signature, notAfter: gameLicence.notAfter },
     expiresAt: expiry.getUTCFullYear() >= 9000 ? null : expiry.toISOString(),
-  }
-}
-
-/** First play binds the account to this PC (users.tikkies_hwid); one PC holds one account. */
-export async function claimTikkiesDevice(db: Prisma.TransactionClient, userId: string, machineId: string, kind: "program" | "minecraft") {
-  try {
-    const claimed = await db.users.updateMany({ where: { id: userId, tikkies_hwid: null }, data: { tikkies_hwid: machineId } })
-    if (claimed.count !== 1) {
-      const current = await db.users.findUnique({ where: { id: userId }, select: { tikkies_hwid: true } })
-      if (current?.tikkies_hwid !== machineId) throw new TikkiesError(`${kind}_device_mismatch`, 409)
-    }
-  } catch (error) {
-    if ((error as { code?: string }).code === "P2002") throw new TikkiesError(`${kind}_device_in_use`, 409)
-    throw error
   }
 }

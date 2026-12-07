@@ -1,4 +1,5 @@
 import { requireAdminPage } from "@/lib/adminAuth"
+import { readTikkiesDevices } from "@/lib/integrations/tikkiesDevice"
 import { prisma } from "@/lib/prisma"
 import DesktopUsersClient from "./DesktopUsersClient"
 import { setRequestLocale } from "next-intl/server"
@@ -22,7 +23,6 @@ export default async function AdminDesktopUsersPage({
         avatar: true,
         role: true,
         hwid: true,
-        tikkies_hwid: true,
         lastSeen: true,
         isOnlineDesktop: true,
         nativeStatus: true,
@@ -42,7 +42,9 @@ export default async function AdminDesktopUsersPage({
   ])
 
   // Serialize for the Client Component boundary.
-  const usersOut = users.map((u) => ({ ...u, lastSeen: u.lastSeen ? u.lastSeen.toISOString() : null }))
+  // Tikkies games bind their own PC (users.tikkies_hwid, read with SQL: see lib/integrations/tikkiesDevice.ts).
+  const tikkiesDevices = await readTikkiesDevices(prisma)
+  const usersOut = users.map((u) => ({ ...u, tikkies_hwid: tikkiesDevices.get(u.id) ?? null, lastSeen: u.lastSeen ? u.lastSeen.toISOString() : null }))
   const grantsOut = pendingGrants.map((g) => ({
     id: g.id, email: g.email, product_id: g.product_id,
     expires_at: g.expires_at.toISOString(), created_at: g.created_at.toISOString(),

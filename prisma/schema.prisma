@@ -661,9 +661,6 @@ model users {
   created_at           DateTime?              @default(now()) @db.Timestamptz(6)
   avatar               String?                @db.VarChar
   hwid                 String?                @unique @db.VarChar
-  /// The PC a Tikkies-delivered game (Godot program, Minecraft plugin) is bound to: Tikkies' 32-hex machine id.
-  /// Kept apart from `hwid` (the store Desktop Program's own device id) so the two apps never lock each other out.
-  tikkies_hwid         String?                @unique @db.VarChar
   lastSeen             DateTime?              @db.Timestamptz(6)
   nativeStatus         String                 @default("ACTIVE") @db.VarChar
   nativeExpiry         DateTime?              @db.Timestamptz(6)

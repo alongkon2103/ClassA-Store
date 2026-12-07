@@ -16,7 +16,8 @@ export async function POST(
   // kill any active desktop sessions so the old machine can't keep using its tokens (verifyAccessToken also
   // rejects on the hwid mismatch, but revoking makes the intent explicit and clears the UI).
   const [user] = await prisma.$transaction([
-    prisma.users.update({ where: { id }, data: { hwid: null, tikkies_hwid: null, isOnlineDesktop: false } }),
+    prisma.users.update({ where: { id }, data: { hwid: null, isOnlineDesktop: false } }),
+    prisma.$executeRaw`UPDATE users SET tikkies_hwid = NULL WHERE id = ${id}::uuid`,   // see lib/integrations/tikkiesDevice.ts
     prisma.desktop_tokens.updateMany({ where: { user_id: id, revoked: false }, data: { revoked: true } }),
   ])
 

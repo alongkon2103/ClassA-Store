@@ -49,15 +49,18 @@ async function main() {
     let isActive = false, role = "admin", hwid: string | null = null, membershipKeys = "", nativeStatus = "ACTIVE", purchased: { status: string; expires_at: Date } | null = null
     process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = gameId
     const db = {
-      $queryRaw: async () => [{ id: storeId, email: "member@example.com", nativeStatus, hwid }],
+      // users.tikkies_hwid is read/claimed with SQL (lib/integrations/tikkiesDevice.ts), apart from the Desktop Program's users.hwid.
+      $queryRaw: async (q: TemplateStringsArray) => q.join("?").includes("tikkies_hwid") ? [{ tikkies_hwid: hwid }] : [{ id: storeId, email: "member@example.com", nativeStatus, hwid: "desktop-program-device-64" }],
+      $executeRaw: async (q: TemplateStringsArray, machineId: string, userId: string) => {
+        assert.match(q.join("?"), /SET tikkies_hwid = \? WHERE id = \?::uuid AND tikkies_hwid IS NULL/); assert.equal(userId, storeId)
+        if (hwid !== null) return 0; hwid = machineId; return 1
+      },
       accounts: { findMany: async () => [{ user_id: storeId }] },
       products: { findFirst: async () => ({ id: gameId, program_key: "golf_vacuum", is_active: isActive, name_th: "ดูดลูกกอล์ฟ", name_en: "Golf Vacuum Live" }) },
       user_program_access: { findUnique: async () => purchased },
       orders: { findMany: async () => [] },
-      // The Tikkies device lives in users.tikkies_hwid, apart from the store Desktop Program's users.hwid.
       users: {
-        findUnique: async () => ({ id: storeId, email: "member@example.com", nativeStatus, role, hwid: "desktop-program-device-64", tikkies_hwid: hwid }),
-        updateMany: async ({ data }: { data: { tikkies_hwid: string } }) => { if (hwid !== null) return { count: 0 }; hwid = data.tikkies_hwid; return { count: 1 } },
+        findUnique: async () => ({ id: storeId, email: "member@example.com", nativeStatus, role, hwid: "desktop-program-device-64" }),
       },
     }
     const identities = [{ provider: "google" as const, providerAccountId: "admin-subject" }]

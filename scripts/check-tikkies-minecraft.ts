@@ -22,13 +22,21 @@ async function main() {
     const now = new Date("2026-11-17T00:00:00Z"), end = new Date("2026-11-17T12:00:00Z")
     let hwid: string | null = null, status = "ACTIVE", expiry = end, nativeStatus: string | null = null, duplicate = false, supported = true, active = true, binds = 0, raced = false, machineTaken = false
     const db = {
-      $queryRaw: async () => duplicate ? [{ id: storeId, email: "buyer@example.com", nativeStatus, hwid }, { id: "other" }] : [{ id: storeId, email: "buyer@example.com", nativeStatus, hwid }],
+      // users.tikkies_hwid is read/claimed with SQL (lib/integrations/tikkiesDevice.ts); the store Desktop Program's
+      // users.hwid is a different device and never blocks Tikkies.
+      $queryRaw: async (q: TemplateStringsArray) => q.join("?").includes("tikkies_hwid") ? [{ tikkies_hwid: hwid }]
+        : duplicate ? [{ id: storeId, email: "buyer@example.com", nativeStatus, hwid: "desktop-program-device" }, { id: "other" }] : [{ id: storeId, email: "buyer@example.com", nativeStatus, hwid: "desktop-program-device" }],
+      $executeRaw: async (q: TemplateStringsArray, machineId: string, userId: string) => {
+        assert.match(q.join("?"), /SET tikkies_hwid = \? WHERE id = \?::uuid AND tikkies_hwid IS NULL/); assert.equal(userId, storeId)
+        if (machineTaken) throw Object.assign(new Error("duplicate key value violates unique constraint \"users_tikkies_hwid_key\""), { code: "P2010", meta: { code: "23505" } })
+        if (raced) { hwid = "racing-machine"; return 0 }
+        if (hwid !== null) return 0
+        hwid = machineId; binds++; return 1
+      },
       products: { findFirst: async () => active ? { id: gameId, name_th: "AC Pig Panic", name_en: "AC Pig Panic", program_key: supported ? "ac_pig_panic" : "unknown" } : null },
       user_program_access: { findUnique: async () => ({ status, expires_at: expiry }) },
       users: {
-        // Tikkies binds users.tikkies_hwid; the store Desktop Program's users.hwid is a different device and never blocks it.
-        updateMany: async ({ where, data }: { where: { id: string; tikkies_hwid: null }; data: { tikkies_hwid: string } }) => { assert.equal(where.id, storeId); assert.equal(where.tikkies_hwid, null); if (machineTaken) throw Object.assign(new Error("unique HWID"), { code: "P2002" }); if (raced) { hwid = "racing-machine"; return { count: 0 } }; if (hwid !== null) return { count: 0 }; hwid = data.tikkies_hwid; binds++; return { count: 1 } },
-        findUnique: async () => ({ id:storeId,email:"current-store@example.test",nativeStatus,hwid:"desktop-program-device-0123456789abcdef",tikkies_hwid:hwid }),
+        findUnique: async () => ({ id:storeId,email:"current-store@example.test",nativeStatus,hwid:"desktop-program-device-0123456789abcdef" }),
       },
     }
     const identityDb={...db,accounts:{findMany:async()=>[{user_id:storeId}]}}
