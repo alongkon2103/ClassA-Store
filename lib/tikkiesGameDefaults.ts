@@ -1,5 +1,5 @@
 // Product-scoped Tikkies defaults. Legacy storefront Functions stay independent.
-import { GODOT_COMMANDS, godotBaseEvent } from "./godotPrograms"
+import { GODOT_EVENT_KEY, godotBaseEvent, godotBaseKey, type GodotCommand } from "./godotPrograms"
 export type GameDefaultsPlatform = "roblox" | "minecraft" | "godot"
 export const GAME_COMMAND_INPUTS = ["robloxUsername", "chatText"] as const
 export type GameCommandInput = typeof GAME_COMMAND_INPUTS[number]
@@ -40,6 +40,8 @@ export type GameDefaultsView = {
   presets: { id: string; filename: string }[]
   integration: import("./gameIntegration").GameIntegration
   integrationRevision: string
+  // Godot games: the events of the game version the store publishes (its spec.json); null when none is published.
+  godot?: { version: string; commands: GodotCommand[] } | null
 }
 
 export const MINECRAFT_COMMANDS = [
@@ -133,7 +135,9 @@ export function gameActionsOverlap(a: GameDefaultAction, b: GameDefaultAction): 
   const name = (action: GameDefaultAction) => String(action.trigger.giftName || "").trim().replace(/\s+/g, " ").toLowerCase()
   return !id(a) && !name(a) || !id(b) && !name(b) || !!id(a) && id(a) === id(b) || !!name(a) && name(a) === name(b)
 }
-export function validateGameResponses(value: unknown, platform: GameDefaultsPlatform): Record<string, unknown>[] {
+// godotCommands: the game's events from its published spec (lib/integrations/godotCatalog.ts). Without them a
+// Godot event is only checked for its shape (stored documents were checked against the spec when saved).
+export function validateGameResponses(value: unknown, platform: GameDefaultsPlatform, godotCommands?: GodotCommand[]): Record<string, unknown>[] {
   if (!Array.isArray(value) || !value.length || value.length > 32) return unsupported()
   return value.map(row => {
     if (!defaultsRecord(row)) return unsupported()
@@ -141,9 +145,10 @@ export function validateGameResponses(value: unknown, platform: GameDefaultsPlat
       if (row.type !== "gameEffect" || Object.keys(row).some(key => !["type", "event"].includes(key)) || !MINECRAFT_COMMANDS.some(command => command.key === row.event)) return unsupported()
       return { type: "gameEffect", event: row.event }
     }
-    // Godot PC games (lib/godotPrograms.ts): only the game's own events
+    // Godot PC games: only the game's own events (from its spec.json)
     if (platform === "godot") {
-      if (row.type !== "gameEffect" || Object.keys(row).some(key => !["type", "event"].includes(key)) || !GODOT_COMMANDS.some(command => command.key === row.event)) return unsupported()
+      if (row.type !== "gameEffect" || Object.keys(row).some(key => !["type", "event"].includes(key)) || typeof row.event !== "string" || !GODOT_EVENT_KEY.test(row.event)
+        || godotCommands && !godotCommands.some(command => command.key === row.event)) return unsupported()
       return { type: "gameEffect", event: row.event }
     }
     if (row.type === "robloxEvent") {
@@ -183,20 +188,21 @@ export function gameEffectIdentity(effect: GameEffect): string {
   const normalized = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase()
   return stableDefaultsJson([normalized(effect.key), normalized(effect.name), effect.responses])
 }
-// Godot games: an Action's values must be ones its event has (lib/godotPrograms.ts), numbers from the floor up.
-export function validateActionParams(value: unknown, platform: GameDefaultsPlatform, effect: GameEffect): Record<string, number> | undefined {
+// Godot games: an Action's values must be ones its event has (the game's spec.json), numbers from the floor up.
+// Without the spec (godotCommands) only their shape is checked: known names, numbers from 0 up.
+export function validateActionParams(value: unknown, platform: GameDefaultsPlatform, effect: GameEffect, godotCommands?: GodotCommand[]): Record<string, number> | undefined {
   if (value === undefined) return undefined
   if (platform !== "godot" || !defaultsRecord(value)) return invalid("params")
-  const command = godotBaseEvent(effect.responses), out: Record<string, number> = {}
-  if (!command) return invalid("params")
+  const key = godotBaseKey(effect.responses), command = key && godotCommands ? godotBaseEvent(effect.responses, godotCommands) : null, out: Record<string, number> = {}
+  if (!key || godotCommands && !command) return invalid("params")
   for (const [name, raw] of Object.entries(value)) {
-    const param = command.params.find(item => item.name === name)
-    if (!param || typeof raw !== "number" || !Number.isFinite(raw) || raw < param.min || raw > 1e12 || param.type === "int" && !Number.isInteger(raw)) return invalid("params." + name)
+    const param = command ? command.params.find(item => item.name === name) : { name, min: 0, type: "float" as const }
+    if (!param || !GODOT_EVENT_KEY.test(name) || typeof raw !== "number" || !Number.isFinite(raw) || raw < param.min || raw > 1e12 || param.type === "int" && !Number.isInteger(raw)) return invalid("params." + name)
     out[name] = raw
   }
   return Object.keys(out).length ? out : undefined
 }
-export function validateGameDefaults(value: unknown, options: { allowOverlappingActions?: boolean } = {}): GameDefaultsDocument {
+export function validateGameDefaults(value: unknown, options: { allowOverlappingActions?: boolean; godotCommands?: GodotCommand[] } = {}): GameDefaultsDocument {
   if (!safe(value) || !defaultsRecord(value) || new TextEncoder().encode(JSON.stringify(value)).byteLength > 2 * 1024 * 1024) return invalid()
   only(value, ["schemaVersion", "platform", "effects", "actions"])
   if (value.schemaVersion !== 1 || typeof value.platform !== "string" || !["roblox", "minecraft", "godot"].includes(value.platform) || !Array.isArray(value.effects) || value.effects.length > 200 || !Array.isArray(value.actions) || value.actions.length > 200) return invalid()
@@ -206,7 +212,7 @@ export function validateGameDefaults(value: unknown, options: { allowOverlapping
     only(row, ["id", "key", "name", "imageUrl", "category", "responses"])
     if (!text(row.id, 36) || !uuid.test(row.id) || ids.has(row.id.toLowerCase()) || !text(row.key, 120) || !text(row.name, 200) || typeof row.category !== "string" || !["help", "troll", "neutral"].includes(row.category)) return invalid("effects")
     ids.add(row.id.toLowerCase())
-    const effect = { id: row.id.toLowerCase(), key: row.key, name: row.name, imageUrl: image(row.imageUrl), category: row.category as GameEffect["category"], responses: validateGameResponses(row.responses, platform) }
+    const effect = { id: row.id.toLowerCase(), key: row.key, name: row.name, imageUrl: image(row.imageUrl), category: row.category as GameEffect["category"], responses: validateGameResponses(row.responses, platform, options.godotCommands) }
     for (const response of effect.responses) if (response.type === "robloxEvent") {
       const command = response.event as string
       if (commandInputs.has(command) && commandInputs.get(command) !== response.input) throw new GameDefaultsError("conflicting_command_input", 400, command)
@@ -223,7 +229,7 @@ export function validateGameDefaults(value: unknown, options: { allowOverlapping
     only(row, ["id", "effectId", "name", "enabled", "trigger", "cooldownSec", "params"])
     if (!text(row.id, 120) || !actionId.test(row.id) || actionIds.has(row.id) || !text(row.effectId, 36) || !ids.has(row.effectId.toLowerCase()) || !text(row.name, 200, true) || typeof row.enabled !== "boolean" || typeof row.cooldownSec !== "number" || !Number.isFinite(row.cooldownSec) || row.cooldownSec < 0 || row.cooldownSec > 3600) return invalid("actions")
     actionIds.add(row.id)
-    const params = validateActionParams(row.params, platform, effects.find(effect => effect.id === (row.effectId as string).toLowerCase())!)
+    const params = validateActionParams(row.params, platform, effects.find(effect => effect.id === (row.effectId as string).toLowerCase())!, options.godotCommands)
     const action = { id: row.id, effectId: row.effectId.toLowerCase(), name: row.name, enabled: row.enabled, trigger: validateGameTrigger(row.trigger), cooldownSec: row.cooldownSec, ...(params ? { params } : {}) }
     const identity = gameActionIdentity(action)
     if (matches.has(identity)) throw new GameDefaultsError("duplicate_action", 400, row.id)

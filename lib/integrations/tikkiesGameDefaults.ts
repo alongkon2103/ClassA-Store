@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import type { Prisma, PrismaClient } from "@prisma/client"
 import { GameDefaultsError, defaultsRecord, stableDefaultsJson, validateGameDefaults, type GameDefaultsDocument, type GameDefaultsPlatform, type GameDefaultsView } from "../tikkiesGameDefaults"
 import { inferFunctionCategory } from "../productFunctions"
-import { isGodotProgram } from "../godotPrograms"
+import { godotCatalog, isGodotProgram } from "./godotCatalog"
 import { getImageUrl } from "../getImageUrl"
 import { TikkiesError } from "./tikkies"
 import { readTikkiesLibrary } from "./tikkiesLibrary"
@@ -78,18 +78,24 @@ async function legacy(db: Database, productId: string, platform: GameDefaultsPla
   }
   return { document: { schemaVersion: 1, platform, effects: [], actions: [] } as GameDefaultsDocument, warnings: data.functions.length ? ["เลือกไฟล์ .tikkies เดิมเพื่อนำเข้าปุ่มกด หรือเพิ่มอีเวนต์เกมใหม่"] : [], ...data, sourceRevision: null }
 }
+// Godot games list the events of the published game version (no per-game list in code).
+function godotView(item: { platform: GameDefaultsPlatform; program_key: string | null }) {
+  if (item.platform !== "godot") return {}
+  const catalog = godotCatalog(item.program_key)
+  return { godot: catalog ? { version: catalog.version, commands: catalog.commands } : null }
+}
 async function view(db: Database, productId: string, origin: string, options: Options): Promise<GameDefaultsView> {
   const item = await product(db, productId), saved = await published(db, productId)
-  const connection = await readGameIntegration(db, productId)
+  const connection = await readGameIntegration(db, productId), godot = godotView(item)
   if (saved) {
     const document = validateGameDefaults(saved.config)
     if (document.platform !== item.platform) throw new GameDefaultsError("platform_mismatch", 409)
     const presets = await db.product_presets.findMany({ where: { product_id: productId }, orderBy: [{ sort_order: "asc" }, { id: "asc" }], take: 201, select: { id: true, filename: true } })
     if (presets.length > 200) throw new GameDefaultsError("defaults_capacity_exceeded", 409)
-    return { ok: true, gameId: productId, platform: item.platform, revision: saved.revision, published: true, source: "published", document, warnings: [], presets: presets.filter(row => /\.tikkies$/i.test(row.filename)), integration: connection.integration, integrationRevision: connection.integrationRevision }
+    return { ok: true, gameId: productId, platform: item.platform, revision: saved.revision, published: true, source: "published", document, warnings: [], presets: presets.filter(row => /\.tikkies$/i.test(row.filename)), integration: connection.integration, integrationRevision: connection.integrationRevision, ...godot }
   }
   const data = await legacy(db, productId, item.platform, origin, options)
-  return { ok: true, gameId: productId, platform: item.platform, revision: digest({ productId, document: data.document, functions: data.functions, presets: data.presets, sourceRevision: data.sourceRevision }), published: false, source: data.functions.length || data.sourceRevision ? "legacy" : "empty", document: data.document, warnings: data.warnings, presets: data.presets.filter(row => /\.tikkies$/i.test(row.filename)).map(({ id, filename }) => ({ id, filename })), integration: connection.integration, integrationRevision: connection.integrationRevision }
+  return { ok: true, gameId: productId, platform: item.platform, revision: digest({ productId, document: data.document, functions: data.functions, presets: data.presets, sourceRevision: data.sourceRevision }), published: false, source: data.functions.length || data.sourceRevision ? "legacy" : "empty", document: data.document, warnings: data.warnings, presets: data.presets.filter(row => /\.tikkies$/i.test(row.filename)).map(({ id, filename }) => ({ id, filename })), integration: connection.integration, integrationRevision: connection.integrationRevision, ...godot }
 }
 export async function readAdminGameDefaults(db: PrismaClient, productId: string, origin: string, options: Options = {}) {
   return db.$transaction(tx => view(tx, productId, origin, options), { isolationLevel: "RepeatableRead", timeout: 15000 })
@@ -100,7 +106,9 @@ export async function saveAdminGameDefaults(db: PrismaClient, productId: string,
   return db.$transaction(async tx => {
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM products WHERE id = ${productId}::uuid FOR UPDATE`
     if (!locked.length) throw new GameDefaultsError("product_not_found", 404)
-    const current = await view(tx, productId, origin, options), document = validateGameDefaults(body.document)
+    const current = await view(tx, productId, origin, options)
+    if (current.platform === "godot" && !current.godot) throw new GameDefaultsError("game_spec_missing", 409)
+    const document = validateGameDefaults(body.document, current.godot ? { godotCommands: current.godot.commands } : {})
     if (document.platform !== current.platform) throw new GameDefaultsError("platform_mismatch", 409)
     if (body.expectedRevision !== current.revision) throw new GameDefaultsError("defaults_changed", 409)
     validateGameIntegrationResponses("integration" in body ? validateGameIntegration(body.integration) : current.integration, document)

@@ -1,41 +1,55 @@
-// Godot desktop programs (Tikkies "PC games"): the in-game events each game understands, and the values a
-// default Action may set for its event ("Rosa -> Ball Rain 250,000 balls", its own random range). Pure data,
-// safe in client components. The game exports the same keys in its spec.json (GolfVacuum
-// game/bridge/export_spec.gd); Tikkies checks every key against the spec of the game version it runs.
+// Godot desktop programs (Tikkies "PC games"): the in-game events a game understands and the values a default
+// Action may set for its event ("Rosa -> Ball Rain 250,000 balls", its own random range). Nothing here is
+// written per game: every event, name and value comes from the spec.json the game exports next to its build
+// (GolfVacuum game/bridge/export_spec.gd) — lib/integrations/godotCatalog.ts reads the published one, so a new
+// event (e.g. Meteor) shows up in the admin as soon as that game version is published. Pure functions, safe in
+// client components. Tikkies also checks every key against the spec of the game version it runs.
 export type GodotParam = { name: string; label: string; labelEn: string; unit: string; unitEn: string; type: "int" | "float"; min: number; value: number }
 export type GodotCommand = { key: string; name: string; nameTh: string; category: "help" | "troll"; params: GodotParam[] }
 
-const balls = (name: string, label: string, labelEn: string, value: number, min = 1): GodotParam => ({ name, label, labelEn, unit: "ลูก", unitEn: "balls", type: "int", min, value })
-const seconds = (name: string, label: string, labelEn: string, value: number, min = 1): GodotParam => ({ name, label, labelEn, unit: "วินาที", unitEn: "s", type: "float", min, value })
+export const GODOT_PROTOCOL = "tikkies-godot-v1"
+export const GODOT_EVENT_KEY = /^[a-z][a-z0-9_]{0,39}$/
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
+const words = (value: unknown, max = 200) => typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null
 
-export const GODOT_PROGRAMS: Record<string, { commands: GodotCommand[] }> = {
-  golf_vacuum: {
-    commands: [
-      { key: "sky_drop", name: "Ball Rain", nameTh: "ลูกกอล์ฟตกจากฟ้า", category: "troll", params: [balls("strength", "จำนวนลูก", "Balls", 100000)] },
-      { key: "truck_dump", name: "Dump Truck", nameTh: "รถเทลูกกอล์ฟ", category: "troll", params: [balls("strength", "จำนวนลูก", "Balls", 500000)] },
-      { key: "trap", name: "Trap the Player", nameTh: "ขังผู้เล่น", category: "troll", params: [
-        { name: "strength", label: "กด Space กี่ครั้งถึงหลุด", labelEn: "Space presses to escape", unit: "ครั้ง", unitEn: "presses", type: "int", min: 1, value: 30 },
-        seconds("duration", "นานสุด", "Longest", 60)] },
-      { key: "random_add", name: "Random −", nameTh: "สุ่ม −", category: "troll", params: [balls("strength_min", "เพิ่มลูกน้อยสุด", "Fewest balls added", 500, 0), balls("strength_max", "เพิ่มลูกมากสุด", "Most balls added", 5000, 0)] },
-      // GOLFEE 0.2: the helpers take "how many balls within how long" (one worker per sender for staff)
-      { key: "staff", name: "Helper Staff", nameTh: "พนักงานมาช่วยเก็บ", category: "help", params: [balls("balls_per_staff", "เก็บคนละกี่ลูก", "Balls per worker", 1500), seconds("suck_seconds", "เก็บให้ครบภายใน", "Done within", 20)] },
-      { key: "tractor", name: "Vacuum Tractor", nameTh: "รถไถมาดูด", category: "help", params: [balls("balls_per_tractor", "ดูดคันละกี่ลูก", "Per tractor", 15000), seconds("suck_seconds", "ดูดให้ครบภายใน", "Done within", 20)] },
-      { key: "black_hole", name: "Black Hole", nameTh: "หลุมดำ", category: "help", params: [balls("strength", "ดูดกี่ลูก", "Balls", 10000000), seconds("drain_time", "ดูดให้ครบภายใน", "Done within", 10, 0.5)] },
-      { key: "random_remove", name: "Random +", nameTh: "สุ่ม +", category: "help", params: [balls("strength_min", "ลดลูกน้อยสุด", "Fewest balls removed", 300, 0), balls("strength_max", "ลดลูกมากสุด", "Most balls removed", 3000, 0)] },
-      { key: "meteor", name: "Meteor", nameTh: "อุกกาบาต", category: "troll", params: [balls("strength", "จำนวนลูกที่กระจาย", "Balls scattered", 500000)] },
-    ],
-  },
+// "ลูกกอล์ฟตกจากฟ้า: จำนวนลูก (ลูก)" -> { label: "จำนวนลูก", unit: "ลูก" } (the event name before ":" is dropped)
+function labelParts(text: string): { label: string; unit: string } {
+  const own = text.includes(": ") ? text.slice(text.indexOf(": ") + 2) : text
+  const unit = /^(.*?)\s*\(([^()=]+)\)\s*$/.exec(own)
+  const label = (unit ? unit[1] : own).trim()
+  return { label: label.charAt(0).toUpperCase() + label.slice(1), unit: unit ? unit[2].trim() : "" }
 }
 
-export const isGodotProgram = (programKey: unknown): boolean => typeof programKey === "string" && Object.hasOwn(GODOT_PROGRAMS, programKey)
-// Every Godot event key (validation does not need to know which program a document belongs to).
-export const GODOT_COMMANDS: GodotCommand[] = Object.values(GODOT_PROGRAMS).flatMap(program => program.commands)
+// spec.json -> the game's events with the values an Action may set for each ("events.<event>.<value>" settings).
+export function godotCommandsFromSpec(spec: unknown): GodotCommand[] {
+  if (!record(spec) || spec.protocol !== GODOT_PROTOCOL || !Array.isArray(spec.effects)) return []
+  const settings = Array.isArray(spec.settings) ? spec.settings.filter(record) : []
+  const out: GodotCommand[] = []
+  for (const effect of spec.effects) {
+    if (!record(effect) || typeof effect.key !== "string" || !GODOT_EVENT_KEY.test(effect.key) || out.some(row => row.key === effect.key)) continue
+    const nameTh = words(effect.name) || effect.key, name = words(effect.name_en) || nameTh
+    const params: GodotParam[] = []
+    for (const field of settings) {
+      const parts = typeof field.key === "string" ? field.key.split(".") : []
+      if (parts.length !== 3 || parts[0] !== "events" || parts[1] !== effect.key || !GODOT_EVENT_KEY.test(parts[2]) || !["int", "float"].includes(String(field.type))) continue
+      const min = typeof field.min === "number" && Number.isFinite(field.min) ? field.min : 0, value = typeof field.default === "number" && Number.isFinite(field.default) ? field.default : min
+      const th = labelParts(words(field.label) || parts[2]), en = labelParts(words(field.label_en) || words(field.label) || parts[2])
+      params.push({ name: parts[2], label: th.label, labelEn: en.label, unit: th.unit, unitEn: en.unit, type: field.type === "int" ? "int" : "float", min, value })
+    }
+    out.push({ key: effect.key, name, nameTh, category: effect.category === "help" ? "help" : "troll", params })
+  }
+  return out
+}
 
 // The one game event a game effect runs (an event, or the same event repeated); null for a mix.
-export function godotBaseEvent(responses: Record<string, unknown>[]): GodotCommand | null {
+export function godotBaseKey(responses: Record<string, unknown>[]): string | null {
   const events = responses.filter(row => row.type === "gameEffect").map(row => String(row.event))
   if (!events.length || events.length !== responses.length || events.some(event => event !== events[0])) return null
-  return GODOT_COMMANDS.find(command => command.key === events[0]) || null
+  return events[0]
+}
+export function godotBaseEvent(responses: Record<string, unknown>[], commands: GodotCommand[]): GodotCommand | null {
+  const key = godotBaseKey(responses)
+  return key ? commands.find(command => command.key === key) || null : null
 }
 
 // "250,000 ลูก · 8 วินาที" / "500–5,000 ลูก" for the values an Action sets (empty when it uses the game's own)

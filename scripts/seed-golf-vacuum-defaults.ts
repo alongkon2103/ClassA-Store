@@ -7,7 +7,7 @@ import { createHash } from "node:crypto"
 import { prisma } from "../lib/prisma"
 import { readAdminGameDefaults, saveAdminGameDefaults } from "../lib/integrations/tikkiesGameDefaults"
 import { validateGameDefaults, type GameDefaultsDocument } from "../lib/tikkiesGameDefaults"
-import { GODOT_PROGRAMS } from "../lib/godotPrograms"
+import { godotCatalog } from "../lib/integrations/godotCatalog"
 
 const PRODUCT_ID = "5b0c3f7e-2a61-4d8e-9c3b-7f4e1a2d6c90"
 const ORIGIN = "https://aclassstore.com"
@@ -21,7 +21,9 @@ function stableId(seed: string) {
   const h = hex.join("")
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
-const commands = GODOT_PROGRAMS.golf_vacuum.commands
+const catalog = godotCatalog("golf_vacuum")   // the published game version's own events (its spec.json)
+if (!catalog) throw Error("no published golf_vacuum spec.json")
+const commands = catalog.commands
 const effect = (key: string, times = 1) => {
   const command = commands.find(row => row.key === key)!
   return { id: stableId(key + "x" + times), key: times > 1 ? `${key}_x${times}` : key, name: times > 1 ? `${command.name} ×${times}` : command.name,
@@ -39,7 +41,7 @@ const actions = [
   { id: "golf-follow", effectId: byKey("staff").id, name: byKey("staff").name, enabled: true, cooldownSec: 0, trigger: { type: "follow" } },
   { id: "golf-share", effectId: byKey("random_add").id, name: byKey("random_add").name, enabled: true, cooldownSec: 0, trigger: { type: "share" } },
 ]
-const document: GameDefaultsDocument = validateGameDefaults({ schemaVersion: 1, platform: "godot", effects, actions })
+const document: GameDefaultsDocument = validateGameDefaults({ schemaVersion: 1, platform: "godot", effects, actions }, { godotCommands: commands })
 
 async function main() {
   try {

@@ -1,8 +1,19 @@
-// Godot PC games in canonical defaults: platform "godot" accepts only the game's own events.
+// Godot PC games in canonical defaults: platform "godot" accepts only the game's own events — read from the
+// spec.json the game exports (fixture: GOLFEE 0.2.2), never from a list in the store's code.
 // Run: npx tsx scripts/check-godot-game-defaults.ts
 import assert from "node:assert/strict"
-import { validateGameDefaults, validateGameResponses } from "../lib/tikkiesGameDefaults"
-import { GODOT_COMMANDS, GODOT_PROGRAMS, godotParamSummary, godotBaseEvent, isGodotProgram } from "../lib/godotPrograms"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { validateGameDefaults as validateAny, validateGameResponses as responsesAny } from "../lib/tikkiesGameDefaults"
+import { godotCommandsFromSpec, godotParamSummary, godotBaseEvent as baseEvent } from "../lib/godotPrograms"
+
+const SPEC = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "golfee-0.2.2-spec.json"), "utf8"))
+const GODOT_COMMANDS = godotCommandsFromSpec(SPEC)
+// what the admin save path does: check against the published game's events
+const validateGameDefaults = (value: unknown) => validateAny(value, { godotCommands: GODOT_COMMANDS })
+const validateGameResponses = (value: unknown, platform: "godot" | "minecraft" | "roblox") => responsesAny(value, platform, platform === "godot" ? GODOT_COMMANDS : undefined)
+const godotBaseEvent = (responses: Record<string, unknown>[]) => baseEvent(responses, GODOT_COMMANDS)
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const effect = (n: number, key: string, times = 1) => ({ id: id(n), key: times > 1 ? `${key}_x${times}` : key, name: key + (times > 1 ? ` x${times}` : ""), imageUrl: "/uploads/golf-vacuum-" + key + ".webp", category: "troll", responses: Array.from({ length: times }, () => ({ type: "gameEffect", event: key })) })
@@ -17,9 +28,16 @@ const doc = {
 const ok = validateGameDefaults(doc)
 assert.equal(ok.platform, "godot")
 assert.equal(ok.effects[1].responses.length, 3)
-assert.equal(isGodotProgram("golf_vacuum"), true)
-assert.equal(isGodotProgram("ac_pig_panic"), false)
-assert.equal(GODOT_PROGRAMS.golf_vacuum.commands.length, 9)
+// the catalog is the game's own: its 9 events, names, sides and the values each takes (labels/units from the spec)
+assert.deepEqual(GODOT_COMMANDS.map(command => command.key), ["sky_drop", "truck_dump", "trap", "staff", "tractor", "black_hole", "random_add", "random_remove", "meteor"])
+const byKey = (key: string) => GODOT_COMMANDS.find(command => command.key === key)!
+assert.deepEqual([byKey("meteor").name, byKey("meteor").nameTh, byKey("meteor").category], ["Meteor", "อุกกาบาต", "troll"])
+assert.deepEqual([byKey("random_add").name, byKey("random_add").nameTh, byKey("random_remove").name, byKey("random_remove").nameTh], ["Random +", "สุ่ม +", "Random −", "สุ่ม −"], "+ adds balls, − removes them (0.2.2)")
+assert.deepEqual(byKey("meteor").params, [{ name: "strength", label: "จำนวนลูกที่กระจาย", labelEn: "Balls scattered", unit: "ลูก", unitEn: "balls", type: "int", min: 1, value: 500000 }])
+assert.deepEqual(byKey("black_hole").params.map(param => [param.name, param.type, param.min, param.value, param.unit, param.unitEn]), [["strength", "int", 1, 10000000, "ลูก", "balls"], ["drain_time", "float", 0.5, 10, "วินาที", "s"]])
+assert.deepEqual(byKey("trap").params.map(param => [param.name, param.label, param.unit]), [["strength", "กด Space กี่ครั้งถึงหลุด", "ครั้ง"], ["duration", "นานสุด", "วินาที"]])
+assert.deepEqual(godotCommandsFromSpec({ ...SPEC, protocol: "other" }), [], "only a tikkies-godot-v1 spec")
+assert.deepEqual(godotCommandsFromSpec({ ...SPEC, effects: [{ key: "Bad Key" }, { key: "__proto__" }, ...SPEC.effects.slice(0, 1)] }).map(command => command.key), ["sky_drop"], "event keys keep their shape")
 for (const command of GODOT_COMMANDS) assert.deepEqual(validateGameResponses([{ type: "gameEffect", event: command.key }], "godot"), [{ type: "gameEffect", event: command.key }])
 for (const bad of [[{ type: "gameEffect", event: "addmobs" }], [{ type: "keypress", key: "a" }], [{ type: "robloxEvent", event: "Rose" }], [{ type: "gameEffect", event: "sky_drop", extra: 1 }]])
   assert.throws(() => validateGameResponses(bad, "godot"), "only the game's own events")
@@ -42,4 +60,30 @@ assert.deepEqual(golfee("staff", { balls_per_staff: 1500, suck_seconds: 20 }), {
 for (const [key, params] of [["tractor", { duration: 25 }], ["black_hole", { duration: 8 }], ["black_hole", { drain_per_sec: 150000 }], ["black_hole", { drain_time: 0.4 }]] as const)
   assert.throws(() => golfee(key, params), "0.1.x values and values under the floor are refused")
 assert.equal(godotParamSummary(godotBaseEvent([{ type: "gameEffect", event: "black_hole" }]), { strength: 200000, drain_time: 8 }, true), "200,000 ลูก · 8 วินาที")
-console.log("PASS godot game defaults: platform godot, the game's 9 events (repeatable, Meteor), per-Action values checked per event (GOLFEE 0.2), nothing else")
+// a new event in a newer game version is accepted once that version is published, and not before
+const future = godotCommandsFromSpec({ ...SPEC, effects: [...SPEC.effects, { key: "snowstorm", name: "พายุหิมะ", name_en: "Snowstorm", category: "troll" }] })
+const snow = { schemaVersion: 1, platform: "godot", effects: [effect(7, "snowstorm")], actions: [] }
+assert.equal(validateAny(snow, { godotCommands: future }).effects[0].responses[0].event, "snowstorm")
+assert.throws(() => validateGameDefaults(snow), "an event the published game does not have")
+assert.equal(validateAny(snow).effects.length, 1, "a stored document read without the spec keeps its shape check only")
+assert.throws(() => validateAny({ ...snow, effects: [effect(7, "Snow Storm")] }), "even without the spec, event keys keep their shape")
+
+// the published version's spec on the server (storage/program/<key>/current.json -> <version>/spec.json)
+async function catalogFromStorage() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "godot-catalog-")), dir = path.join(root, "golf_vacuum", "0.2.2")
+  fs.mkdirSync(dir, { recursive: true })
+  const files = { "GolfVacuum.exe": "exe", "GolfVacuum.pck": "pck", "spec.json": JSON.stringify(SPEC) }
+  for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), body)
+  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ version: "0.2.2", files: Object.entries(files).map(([name, body]) => ({ name, sha256: "a".repeat(64), size: Buffer.byteLength(body) })) }))
+  fs.writeFileSync(path.join(root, "golf_vacuum", "current.json"), JSON.stringify({ version: "0.2.2" }))
+  process.env.DESKTOP_PROGRAM_DIR = root
+  try {
+    const { godotCatalog, isGodotProgram } = await import("../lib/integrations/godotCatalog")
+    assert.equal(isGodotProgram("golf_vacuum"), true); assert.equal(isGodotProgram("ac_pig_panic"), false)
+    const catalog = godotCatalog("golf_vacuum")!
+    assert.equal(catalog.version, "0.2.2"); assert.deepEqual(catalog.commands, GODOT_COMMANDS)
+    fs.writeFileSync(path.join(root, "golf_vacuum", "current.json"), JSON.stringify({ version: "9.9.9" }))
+    assert.equal(godotCatalog("golf_vacuum"), null, "no published version, no events")
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+}
+catalogFromStorage().then(() => console.log("PASS godot game defaults: events from the game's spec.json (9 in GOLFEE 0.2.2, Meteor, + adds / − removes), read from the published version, per-Action values checked per event, nothing hardcoded"))

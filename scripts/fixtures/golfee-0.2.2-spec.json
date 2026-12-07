@@ -1,0 +1,557 @@
+{
+  "defaultActions": [
+    {
+      "count": 1,
+      "effect": "random_remove",
+      "trigger": {
+        "giftId": "5655",
+        "giftName": "Rose",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "random_add",
+      "trigger": {
+        "giftId": "5269",
+        "giftName": "TikTok",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "staff",
+      "trigger": {
+        "giftId": "5487",
+        "giftName": "Finger Heart",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "sky_drop",
+      "trigger": {
+        "giftId": "8913",
+        "giftName": "Rosa",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 3,
+      "effect": "staff",
+      "trigger": {
+        "giftId": "5879",
+        "giftName": "Doughnut",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "trap",
+      "trigger": {
+        "giftId": "5659",
+        "giftName": "Paper Crane",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "tractor",
+      "trigger": {
+        "giftId": "6427",
+        "giftName": "Hat and Mustache",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "truck_dump",
+      "trigger": {
+        "giftId": "6267",
+        "giftName": "Corgi",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "black_hole",
+      "trigger": {
+        "giftId": "7168",
+        "giftName": "Money Gun",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 3,
+      "effect": "truck_dump",
+      "trigger": {
+        "giftId": "11046",
+        "giftName": "Galaxy",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 3,
+      "effect": "black_hole",
+      "trigger": {
+        "giftId": "6369",
+        "giftName": "Lion",
+        "type": "gift"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "random_remove",
+      "trigger": {
+        "likeThreshold": 100,
+        "type": "like"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "staff",
+      "trigger": {
+        "type": "follow"
+      }
+    },
+    {
+      "count": 1,
+      "effect": "random_add",
+      "trigger": {
+        "type": "share"
+      }
+    }
+  ],
+  "effects": [
+    {
+      "category": "troll",
+      "key": "sky_drop",
+      "name": "ลูกกอล์ฟตกจากฟ้า",
+      "name_en": "Ball Rain"
+    },
+    {
+      "category": "troll",
+      "key": "truck_dump",
+      "name": "รถเทลูกกอล์ฟ",
+      "name_en": "Dump Truck"
+    },
+    {
+      "category": "troll",
+      "key": "trap",
+      "name": "ขังผู้เล่น",
+      "name_en": "Trap the Player"
+    },
+    {
+      "category": "help",
+      "key": "staff",
+      "name": "พนักงานมาช่วยเก็บ",
+      "name_en": "Helper Staff"
+    },
+    {
+      "category": "help",
+      "key": "tractor",
+      "name": "รถไถมาดูด",
+      "name_en": "Vacuum Tractor"
+    },
+    {
+      "category": "help",
+      "key": "black_hole",
+      "name": "หลุมดำ",
+      "name_en": "Black Hole"
+    },
+    {
+      "category": "troll",
+      "key": "random_add",
+      "name": "สุ่ม +",
+      "name_en": "Random +"
+    },
+    {
+      "category": "help",
+      "key": "random_remove",
+      "name": "สุ่ม −",
+      "name_en": "Random −"
+    },
+    {
+      "category": "troll",
+      "key": "meteor",
+      "name": "อุกกาบาต",
+      "name_en": "Meteor"
+    }
+  ],
+  "entry": "GolfVacuum.exe",
+  "groups": [
+    {
+      "id": "round",
+      "label": "รอบและเป้าหมาย",
+      "label_en": "Rounds and goal"
+    },
+    {
+      "id": "events",
+      "label": "พลังของขวัญ",
+      "label_en": "Gift strength"
+    },
+    {
+      "id": "player",
+      "label": "เครื่องดูดของผู้เล่น",
+      "label_en": "Player's vacuum"
+    },
+    {
+      "id": "system",
+      "label": "ภาพและเสียง",
+      "label_en": "Picture and sound"
+    }
+  ],
+  "name": "GOLFEE",
+  "name_en": "GOLFEE",
+  "programKey": "golf_vacuum",
+  "protocol": "tikkies-godot-v1",
+  "schemaVersion": 1,
+  "settings": [
+    {
+      "apply": "next_round",
+      "default": 30000,
+      "group": "round",
+      "key": "rounds.first_round_balls",
+      "label": "ลูกกอล์ฟเริ่มต้นแต่ละรอบ",
+      "label_en": "Balls at the start of each round",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 10,
+      "group": "round",
+      "key": "rounds.win_goal",
+      "label": "เป้าชนะ (รอบ)",
+      "label_en": "Wins to reach",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 10,
+      "group": "round",
+      "key": "rounds.clear_countdown_from",
+      "label": "นับถอยหลังก่อนชนะ (วินาที)",
+      "label_en": "Clear countdown (s)",
+      "min": 0,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 0,
+      "group": "events",
+      "key": "events.max_active",
+      "label": "อีเวนต์พร้อมกันสูงสุด (0 = ไม่จำกัด)",
+      "label_en": "Events at once (0 = no limit)",
+      "min": 0,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 100000,
+      "group": "events",
+      "key": "events.sky_drop.strength",
+      "label": "ลูกกอล์ฟตกจากฟ้า: จำนวนลูก (ลูก)",
+      "label_en": "Ball Rain: amount (balls)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 500000,
+      "group": "events",
+      "key": "events.truck_dump.strength",
+      "label": "รถเทลูกกอล์ฟ: จำนวนลูก (ลูก)",
+      "label_en": "Dump Truck: amount (balls)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 30,
+      "group": "events",
+      "key": "events.trap.strength",
+      "label": "ขังผู้เล่น: กด Space กี่ครั้งถึงหลุด (ครั้ง)",
+      "label_en": "Trap: Space presses to escape (presses)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 60.0,
+      "group": "events",
+      "key": "events.trap.duration",
+      "label": "ขังผู้เล่น: นานสุด (วินาที)",
+      "label_en": "Trap: longest (s)",
+      "min": 1.0,
+      "step": 1.0,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 1500,
+      "group": "events",
+      "key": "events.staff.balls_per_staff",
+      "label": "พนักงาน: เก็บคนละกี่ลูก (ลูก)",
+      "label_en": "Staff: per worker (balls)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 20.0,
+      "group": "events",
+      "key": "events.staff.suck_seconds",
+      "label": "พนักงาน: เก็บให้ครบภายใน (วินาที)",
+      "label_en": "Staff: done within (s)",
+      "min": 1.0,
+      "step": 1.0,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 15000,
+      "group": "events",
+      "key": "events.tractor.balls_per_tractor",
+      "label": "รถไถ: ดูดคันละกี่ลูก (ลูก)",
+      "label_en": "Tractor: per tractor (balls)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 20.0,
+      "group": "events",
+      "key": "events.tractor.suck_seconds",
+      "label": "รถไถ: ดูดให้ครบภายใน (วินาที)",
+      "label_en": "Tractor: done within (s)",
+      "min": 1.0,
+      "step": 1.0,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 10000000,
+      "group": "events",
+      "key": "events.black_hole.strength",
+      "label": "หลุมดำ: ดูดกี่ลูก (ลูก)",
+      "label_en": "Black Hole: balls (balls)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 10.0,
+      "group": "events",
+      "key": "events.black_hole.drain_time",
+      "label": "หลุมดำ: ดูดให้ครบภายใน (วินาที)",
+      "label_en": "Black Hole: done within (s)",
+      "min": 0.5,
+      "step": 0.5,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 500000,
+      "group": "events",
+      "key": "events.meteor.strength",
+      "label": "อุกกาบาต: จำนวนลูกที่กระจาย (ลูก)",
+      "label_en": "Meteor: balls scattered (balls)",
+      "min": 1,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 500,
+      "group": "events",
+      "key": "events.random_add.strength_min",
+      "label": "สุ่ม +: เพิ่มลูกน้อยสุด (ลูก)",
+      "label_en": "Random +: fewest added (balls)",
+      "min": 0,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 5000,
+      "group": "events",
+      "key": "events.random_add.strength_max",
+      "label": "สุ่ม +: เพิ่มลูกมากสุด (ลูก)",
+      "label_en": "Random +: most added (balls)",
+      "min": 0,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 300,
+      "group": "events",
+      "key": "events.random_remove.strength_min",
+      "label": "สุ่ม −: ลดลูกน้อยสุด (ลูก)",
+      "label_en": "Random −: fewest removed (balls)",
+      "min": 0,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 3000,
+      "group": "events",
+      "key": "events.random_remove.strength_max",
+      "label": "สุ่ม −: ลดลูกมากสุด (ลูก)",
+      "label_en": "Random −: most removed (balls)",
+      "min": 0,
+      "step": 1,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 22000,
+      "group": "player",
+      "key": "vacuum.balls_per_second",
+      "label": "แรงดูด: ดูดได้กี่ลูกต่อวินาที (ลูก)",
+      "label_en": "Vacuum: balls per second",
+      "min": 100,
+      "step": 100,
+      "type": "int"
+    },
+    {
+      "apply": "live",
+      "default": 4.2,
+      "group": "player",
+      "key": "vacuum.reach",
+      "label": "แรงดูด: ระยะดูดไกล (เมตร)",
+      "label_en": "Vacuum: reach (m)",
+      "max": 20.0,
+      "min": 0.5,
+      "step": 0.1,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 2.4,
+      "group": "player",
+      "key": "vacuum.suction_radius",
+      "label": "แรงดูด: ความกว้างหัวดูด (เมตร)",
+      "label_en": "Vacuum: width (m)",
+      "max": 10.0,
+      "min": 0.3,
+      "step": 0.1,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 0.8,
+      "group": "system",
+      "key": "settings.master_volume",
+      "label": "เสียงเกม",
+      "label_en": "Game volume",
+      "max": 1.0,
+      "min": 0.0,
+      "step": 0.05,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": 1.0,
+      "group": "system",
+      "key": "settings.mouse_sensitivity",
+      "label": "ความไวเมาส์",
+      "label_en": "Mouse sensitivity",
+      "max": 3.0,
+      "min": 0.2,
+      "step": 0.05,
+      "type": "float"
+    },
+    {
+      "apply": "live",
+      "default": "high",
+      "group": "system",
+      "key": "settings.quality",
+      "label": "คุณภาพภาพ",
+      "label_en": "Picture quality",
+      "options": [
+        {
+          "label": "ต่ำ",
+          "label_en": "Low",
+          "value": "low"
+        },
+        {
+          "label": "กลาง",
+          "label_en": "Medium",
+          "value": "medium"
+        },
+        {
+          "label": "สูง",
+          "label_en": "High",
+          "value": "high"
+        }
+      ],
+      "type": "select"
+    },
+    {
+      "apply": "live",
+      "default": "th",
+      "group": "system",
+      "key": "settings.language",
+      "label": "ภาษาในเกม",
+      "label_en": "Game language",
+      "options": [
+        {
+          "label": "ไทย",
+          "label_en": "ไทย",
+          "value": "th"
+        },
+        {
+          "label": "English",
+          "label_en": "English",
+          "value": "en"
+        }
+      ],
+      "type": "select"
+    },
+    {
+      "apply": "live",
+      "default": true,
+      "group": "system",
+      "key": "settings.show_hud",
+      "label": "แสดงป้ายนับลูกในเกม",
+      "label_en": "Show the ball counter in the game",
+      "type": "bool"
+    },
+    {
+      "apply": "launch",
+      "default": "christmas",
+      "group": "system",
+      "key": "theme",
+      "label": "ธีม",
+      "label_en": "Theme",
+      "options": [
+        {
+          "label": "ปกติ",
+          "label_en": "Default",
+          "value": "default"
+        },
+        {
+          "label": "คริสต์มาส",
+          "label_en": "Christmas",
+          "value": "christmas"
+        }
+      ],
+      "type": "select"
+    }
+  ],
+  "version": "0.2.2"
+}
