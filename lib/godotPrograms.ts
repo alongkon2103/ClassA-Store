@@ -6,7 +6,7 @@ export type GodotParam = { name: string; label: string; labelEn: string; unit: s
 export type GodotCommand = { key: string; name: string; nameTh: string; category: "help" | "troll"; params: GodotParam[] }
 
 const balls = (name: string, label: string, labelEn: string, value: number, min = 1): GodotParam => ({ name, label, labelEn, unit: "ลูก", unitEn: "balls", type: "int", min, value })
-const seconds = (name: string, label: string, labelEn: string, value: number): GodotParam => ({ name, label, labelEn, unit: "วินาที", unitEn: "s", type: "float", min: 1, value })
+const seconds = (name: string, label: string, labelEn: string, value: number, min = 1): GodotParam => ({ name, label, labelEn, unit: "วินาที", unitEn: "s", type: "float", min, value })
 
 export const GODOT_PROGRAMS: Record<string, { commands: GodotCommand[] }> = {
   golf_vacuum: {
@@ -17,10 +17,12 @@ export const GODOT_PROGRAMS: Record<string, { commands: GodotCommand[] }> = {
         { name: "strength", label: "กด Space กี่ครั้งถึงหลุด", labelEn: "Space presses to escape", unit: "ครั้ง", unitEn: "presses", type: "int", min: 1, value: 30 },
         seconds("duration", "นานสุด", "Longest", 60)] },
       { key: "random_add", name: "Random −", nameTh: "สุ่ม −", category: "troll", params: [balls("strength_min", "เพิ่มลูกน้อยสุด", "Fewest balls added", 500, 0), balls("strength_max", "เพิ่มลูกมากสุด", "Most balls added", 5000, 0)] },
-      { key: "staff", name: "Helper Staff", nameTh: "พนักงานมาช่วยเก็บ", category: "help", params: [balls("balls_per_staff", "เก็บคนละกี่ลูก", "Balls per worker", 1500)] },
-      { key: "tractor", name: "Vacuum Tractor", nameTh: "รถไถมาดูด", category: "help", params: [seconds("duration", "อยู่นาน", "Time", 25)] },
-      { key: "black_hole", name: "Black Hole", nameTh: "หลุมดำ", category: "help", params: [seconds("duration", "อยู่นาน", "Time", 8), balls("drain_per_sec", "ดูดลูกต่อวินาที", "Balls per second", 150000)] },
+      // GOLFEE 0.2: the helpers take "how many balls within how long" (one worker per sender for staff)
+      { key: "staff", name: "Helper Staff", nameTh: "พนักงานมาช่วยเก็บ", category: "help", params: [balls("balls_per_staff", "เก็บคนละกี่ลูก", "Balls per worker", 1500), seconds("suck_seconds", "เก็บให้ครบภายใน", "Done within", 20)] },
+      { key: "tractor", name: "Vacuum Tractor", nameTh: "รถไถมาดูด", category: "help", params: [balls("balls_per_tractor", "ดูดคันละกี่ลูก", "Per tractor", 15000), seconds("suck_seconds", "ดูดให้ครบภายใน", "Done within", 20)] },
+      { key: "black_hole", name: "Black Hole", nameTh: "หลุมดำ", category: "help", params: [balls("strength", "ดูดกี่ลูก", "Balls", 10000000), seconds("drain_time", "ดูดให้ครบภายใน", "Done within", 10, 0.5)] },
       { key: "random_remove", name: "Random +", nameTh: "สุ่ม +", category: "help", params: [balls("strength_min", "ลดลูกน้อยสุด", "Fewest balls removed", 300, 0), balls("strength_max", "ลดลูกมากสุด", "Most balls removed", 3000, 0)] },
+      { key: "meteor", name: "Meteor", nameTh: "อุกกาบาต", category: "troll", params: [balls("strength", "จำนวนลูกที่กระจาย", "Balls scattered", 500000)] },
     ],
   },
 }
