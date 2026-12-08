@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
 import { setRequestLocale } from "next-intl/server"
+import { headers } from "next/headers"
+import { isThaiVisitor } from "@/lib/agencyPromo"
 import { prisma } from "@/lib/prisma"
 import { buildBundleCatalog } from "@/lib/bundleCatalog"
 import BundleStorefront from "./BundleStorefront"
@@ -29,5 +31,7 @@ export default async function BundlesPage({ params }: { params: Promise<{ locale
     orderBy: [{ display_order: "asc" }, { created_at: "desc" }],
   })
   const bundles = buildBundleCatalog(products.filter(product => product.type === "bundle"), products)
-  return <BundleStorefront bundles={bundles} locale={locale} usdRate={await getThbToUsdRate()} />
+  // Agency (สังกัด) card is for visitors in Thailand only — decided here so it renders without a flash.
+  const showAgency = isThaiVisitor(await headers())
+  return <BundleStorefront bundles={bundles} locale={locale} usdRate={await getThbToUsdRate()} showAgency={showAgency} />
 }

@@ -2,10 +2,12 @@
 
 import { Link, usePathname } from "@/i18n/routing"
 import { signOut, useSession } from "next-auth/react"
-import { useState, useEffect } from "react"
+import { Fragment, useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { useTheme } from "./ThemeContext"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
+import { agencyUrl } from "@/lib/agencyPromo"
+import { useThaiVisitor } from "@/components/agency/useThaiVisitor"
 import LanguageSwitcher from "./LanguageSwitcher"
 import NavSearch from "./NavSearch"
 import NotificationBell from "./NotificationBell"
@@ -53,6 +55,8 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>(cachedFlags ?? {})
+  const locale = useLocale()
+  const thaiVisitor = useThaiVisitor()
 
   const isActive = (href: string) => pathname === href
   // After login, come back to the page the user was on (not the home page).
@@ -121,7 +125,22 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
             hamburger menu is used so the row never overflows. */}
         <ul className="hidden lg:flex items-center gap-1 list-none m-0 p-0">
           {visibleItems.map((item) => (
-            <li key={item.href}>
+            <Fragment key={item.href}>
+            {/* "สังกัด" (agency): Thailand-only external link, just before "Contact". */}
+            {item.href === "/contact" && thaiVisitor && (
+              <li>
+                <a
+                  href={agencyUrl(locale, "nav")}
+                  target="_blank"
+                  rel="noopener"
+                  data-testid="nav-agency"
+                  className="flex items-center gap-1 text-[0.85rem] font-medium px-3.5 py-[7px] rounded-lg transition-colors no-underline whitespace-nowrap text-text-muted hover:text-text-base hover:bg-white/[0.04]"
+                >
+                  {t("agency")}
+                </a>
+              </li>
+            )}
+            <li>
               <Link
                 href={
                   item.href === "/admin" && session?.user?.role === "partnership"
@@ -136,6 +155,7 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
                 {t(item.labelKey)}
               </Link>
             </li>
+            </Fragment>
           ))}
         </ul>
 
@@ -294,8 +314,20 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
               {/* Nav links */}
               <nav className="flex-1 px-4 py-5 flex flex-col gap-1 overflow-y-auto">
                 {visibleItems.map((item) => (
+                  <Fragment key={item.href}>
+                  {item.href === "/contact" && thaiVisitor && (
+                    <a
+                      href={agencyUrl(locale, "nav")}
+                      target="_blank"
+                      rel="noopener"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-4 py-3 rounded-xl no-underline text-[14px] font-medium transition-all"
+                      style={{ color: "var(--color-text-muted)", borderLeft: "2px solid transparent" }}
+                    >
+                      {t("agency")}
+                    </a>
+                  )}
                   <Link
-                    key={item.href}
                     href={
                       item.href === "/admin" && session?.user?.role === "partnership"
                         ? "/admin/products"
@@ -311,6 +343,7 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
                   >
                     {t(item.labelKey)}
                   </Link>
+                  </Fragment>
                 ))}
               </nav>
 

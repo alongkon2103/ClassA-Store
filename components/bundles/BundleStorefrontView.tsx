@@ -7,6 +7,7 @@ import { Link } from "@/i18n/routing"
 import Navbar from "@/components/Navbar"
 import Footer from "@/components/home/Footer"
 import HalloweenPage from "@/components/HalloweenPage"
+import AgencyPromoCard from "@/components/agency/AgencyPromoCard"
 import { bundleCopy } from "@/components/bundles/copy"
 import type { BundleGame, BundlePackage, StoreBundle } from "@/lib/bundleCatalog"
 import { bundlePackagePrice } from "@/lib/bundleCatalog"
@@ -76,7 +77,7 @@ function MembershipPlan({ bundle, copy, onJoin,locale,usdRate,highlighted }: { b
   </article>
 }
 
-export default function BundleStorefrontView({ bundles, locale, onJoin, notice, children,usdRate,highlightMembership }: { bundles: StoreBundle[]; locale: string;usdRate?:number; highlightMembership?:boolean; onJoin: (bundle: StoreBundle, variant: BundlePackage) => void; notice?: ReactNode; children?: ReactNode }) {
+export default function BundleStorefrontView({ bundles, locale, onJoin, notice, children,usdRate,highlightMembership,showAgency }: { bundles: StoreBundle[]; locale: string;usdRate?:number; highlightMembership?:boolean; showAgency?:boolean; onJoin: (bundle: StoreBundle, variant: BundlePackage) => void; notice?: ReactNode; children?: ReactNode }) {
   const copy = bundleCopy(locale)
   const games = Array.from(new Map(bundles.flatMap(bundle => bundle.games).map(game => [game.id, game])).values())
   const startingBundle = bundles.reduce<StoreBundle | null>((best, bundle) => !best || bundlePackagePrice(bundle, bundle.product_variants[0]) < bundlePackagePrice(best, best.product_variants[0]) ? bundle : best, null)
@@ -91,6 +92,8 @@ export default function BundleStorefrontView({ bundles, locale, onJoin, notice, 
     {notice}
     <main className="flex-1" data-testid="bundle-storefront">
       <div className="page-container pb-12 pt-6">
+        {/* Agency (สังกัด) banner — Thailand-only, first on the page and kept apart from the membership content below. */}
+        {showAgency && <AgencyPromoCard locale={locale} covers={games.map(game => game.cover).filter((cover): cover is string => !!cover)} className="mb-6" />}
         <section className={styles.hero}>
           <div className={styles.heroBackdrop} aria-hidden="true">{games.slice(0,6).map(game=><div key={game.id}><Cover src={game.cover}/></div>)}</div>
           <div className={styles.heroCopy}>

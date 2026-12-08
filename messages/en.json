@@ -21,6 +21,7 @@
     "livegen": "Live Image",
     "affiliate": "Affiliate",
     "faq": "FAQ",
+    "agency": "Agency",
     "toggle_theme": "Toggle theme",
     "toggle_menu": "Toggle menu",
     "close_menu": "Close menu",
@@ -2715,5 +2716,14 @@
     "error": "Could not save. Check the IDs and try again.",
     "roblox_id_fix": "Correct Roblox User ID (optional)",
     "roblox_id_help": "Admin only: verifies the account with Roblox, moves the matching whitelist/orders and records an audit entry. Leave blank to keep the existing binding."
+  },
+  "Agency": {
+    "tag": "Agency",
+    "eyebrow": "For TikTok gaming streamers",
+    "title": "Join AC Entertainment Live",
+    "headline": "Free games. Free tools.",
+    "body": "Get A Class games and the Tikkies app, with 24/7 support",
+    "terms": "18+, agency terms apply",
+    "cta": "Join us"
   }
 }
