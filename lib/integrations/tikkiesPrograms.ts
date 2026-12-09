@@ -25,6 +25,7 @@ import { claimTikkiesDevice, readTikkiesDevice } from "./tikkiesDevice"
 
 export const PROGRAMS = {
   golf_vacuum: { engine: "godot", files: ["GolfVacuum.exe", "GolfVacuum.pck", "spec.json"] },
+  ac_car_wash: { engine: "godot", files: ["ACCarWash.exe", "ACCarWash.pck", "spec.json"] },
 } as const satisfies Record<string, { engine: "godot"; files: readonly string[] }>
 export type ProgramKey = keyof typeof PROGRAMS
 export const isProgramKey = (key: string | null | undefined): key is ProgramKey => !!key && Object.prototype.hasOwnProperty.call(PROGRAMS, key)
