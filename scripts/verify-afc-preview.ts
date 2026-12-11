@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { prisma } from '../lib/prisma'
 import { readTikkiesLibrary } from '../lib/integrations/tikkiesLibrary'
-import { readTikkiesInteractiveConfig } from '../lib/integrations/tikkiesGameDefaults'
+import { readTikkiesGameDefaults, readTikkiesInteractiveConfig } from '../lib/integrations/tikkiesGameDefaults'
 import { AFC } from './data/afc-api'
 import type { Identity } from '../lib/integrations/tikkies'
 
@@ -18,6 +18,9 @@ async function main() {
     assert.ok(game.purchasedAccounts.length > 0, 'Tester needs an existing entitled Roblox account')
     const config = await readTikkiesInteractiveConfig(prisma, { email: user.email!, productId: AFC.id, identities }, 'https://aclassstore.com')
     assert.deepEqual(config.commands, ['AFCHelper', 'AFCPrank'])
+    const defaults = await readTikkiesGameDefaults(prisma, { email: user.email!, productId: AFC.id, identities }, 'https://aclassstore.com')
+    assert.equal(defaults.document.effects.length, 2)
+    assert.equal(defaults.document.actions.length, 2)
     checked++
   }
   assert.ok(checked > 0, 'No linked tester account could be verified')

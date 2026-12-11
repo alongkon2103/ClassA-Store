@@ -26,5 +26,14 @@ try{
  assert.equal((await post('/tikkies/events',{acks:[page.body.events[0].seq],binding:binding.id,generation:binding.generation+1},room)).status,409);
  const done=await post('/tikkies/events',{waitMs:0,limit:100,acks:page.body.events.map(e=>e.seq),binding:binding.id,generation:binding.generation},room);assert.equal(done.body.pending,0);
  const invalid=await post('/tikkies/service/events',{...scope,events:[{...events[0],id:'bad-command',effect:'QueuePriorityV3'}]},service);assert.equal(invalid.status,400);
- console.log('PASS AFC relay: 100 viewers, quantity 1000, replay dedupe, exact string identity, ACK, stale generation, wrong key/place, Dance command and game isolation; live data untouched');
+ assert.equal((await post('/tikkies/service/events',{...scope,events:[{...events[0],id:'afc-portrait',quantity:1,sender:{...events[0].sender,avatarUrl:'https://p16.tiktokcdn.com/afc.png'}}]},service)).status,200);
+ let portraitPage;
+ for(let i=0;i<10;i++){
+  portraitPage=(await post('/tikkies/events',{waitMs:0,limit:100,acks:[]},room)).body;
+  if(portraitPage.events.some(e=>e.kind==='Portrait'))break;
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ const portrait=portraitPage.events.find(e=>e.kind==='Portrait');assert.ok(portrait);assert.equal(portrait.sender.pixels.length,1024);
+ assert.equal(portraitPage.events.find(e=>e.id==='afc-portrait').sender.portraitId,portrait.sender.portraitId);
+ console.log('PASS AFC relay: 100 viewers, quantity 1000, replay dedupe, string identity, ACK, stale generation, wrong key/place, Dance command/game isolation, 32x32 profile image; live data untouched');
 }finally{app.close()}
