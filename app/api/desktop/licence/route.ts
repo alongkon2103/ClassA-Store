@@ -16,6 +16,7 @@ import { prisma } from "@/lib/prisma"
 import { verifyAccessToken, bearerFrom } from "@/lib/desktopAuth"
 import { resolveProgram, programAccessState } from "@/lib/desktopProgram"
 import { signLicence } from "@/lib/desktopLicence"
+import { licenceProgramFor } from "@/lib/minecraftPrograms"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -40,7 +41,8 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const { token: licence } = signLicence(user.id, wl.expiresAt)
+    // AC Diamond's plugin only accepts a licence that names it (program=ac_diamond); Pig Panic's stays as it was.
+    const { token: licence } = signLicence(user.id, wl.expiresAt, new Date(), licenceProgramFor(program.program_key))
     return NextResponse.json({ token: licence })
   } catch (err) {
     console.error("[desktop/licence] signing failed:", err)

@@ -8,6 +8,7 @@ import { readGameIntegration } from "./gameIntegrationStorage"
 import type { GameIntegration } from "../gameIntegration"
 import { GameDefaultsError, stableDefaultsJson, validateGameDefaults } from "../tikkiesGameDefaults"
 import { PROGRAMS, isProgramKey, comingSoonProductIds, membershipProgramKeys, readProgramAccess, isGameTester } from "./tikkiesPrograms"
+import { isMinecraftSpecProgram } from "../minecraftPrograms"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const numericId = /^[1-9]\d{0,19}$/
@@ -138,6 +139,14 @@ async function readComingSoonGames(db: Prisma.TransactionClient, productId?: str
   return candidates.filter(candidate => candidate !== null)
 }
 
+// What a program row tells Tikkies about the program: Godot games and Minecraft plugins that ship a spec
+// (AC Diamond: engine "minecraft") name their program key. AC Pig Panic rows carry none, as before.
+function programIntegration(key: string | null) {
+  if (isProgramKey(key)) return { engine: PROGRAMS[key].engine as "godot" | "minecraft", programKey: key as string }
+  if (isMinecraftSpecProgram(key)) return { engine: "minecraft" as "godot" | "minecraft", programKey: key as string }
+  return null
+}
+
 // Membership programs are never sold on their own, so their products stay inactive (off the store pages).
 // They are listed when coming soon (by product id) or released to members (by program key).
 async function readUnlistedPrograms(db: Prisma.TransactionClient, productId?: string) {
@@ -146,7 +155,8 @@ async function readUnlistedPrograms(db: Prisma.TransactionClient, productId?: st
   const rows = await db.products.findMany({ where: { is_active: false, type: "desktop_program", OR: [{ id: { in: ids } }, { program_key: { in: keys } }],
     ...(productId ? { id: productId.toLowerCase() } : {}) },
     orderBy: [{ display_order: { sort: "asc", nulls: "last" } }, { created_at: "desc" }, { id: "asc" }], select: libraryProductSelect })
-  return rows.filter(row => isProgramKey(row.program_key))
+  // A Minecraft program is listed here only as coming soon (membership keys are Godot programs only).
+  return rows.filter(row => programIntegration(row.program_key) !== null)
 }
 
 export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: string | null, now: Date, origin: string, productId?: string, identities?:Identity[]) {
@@ -212,7 +222,7 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
       platform: product.type === "roblox_whitelist" ? "roblox" : "program", access, expiresAt,
       purchasedAccounts: product.type === "roblox_whitelist" ? [...new Set(purchases.map(o => o.whitelisted_username?.trim()).filter((s): s is string => !!s && /^[A-Za-z0-9_]{3,20}$/.test(s)))].slice(0, 50) : [],
       launch: access === "owned" && product.type === "roblox_whitelist" ? robloxLaunch(product.info_page_url, product.roblox_place_ids) : null,
-      ...(product.type === "desktop_program" && isProgramKey(product.program_key) ? { integration: { engine: PROGRAMS[product.program_key].engine, programKey: product.program_key } } : {}) }
+      ...(product.type === "desktop_program" && programIntegration(product.program_key) ? { integration: programIntegration(product.program_key)! } : {}) }
   })).then(rows => rows.filter(game => !canPreviewDraft || !productId || game.id === productId.toLowerCase()))
   const endings = games.filter(g => g.access === "owned" && g.expiresAt).map(g => Date.parse(g.expiresAt!))
   const requestedOwned = productId && games.some(game => game.id === productId && game.access === "owned")
@@ -246,7 +256,7 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
     const verdict = await readProgramAccess(db, customer, product, now, identities)
     return { ...libraryProductDetails(product, origin), platform: "program" as const, access: verdict.access,
       expiresAt: verdict.expiresAt && verdict.expiresAt.getUTCFullYear() < 9000 ? verdict.expiresAt.toISOString() : null, purchasedAccounts: [], launch: null,
-      integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string } }
+      integration: programIntegration(product.program_key)! }
   }))
   // A program taken off sale (inactive, not coming soon, not a membership game) stays listed, and playable,
   // for the accounts that bought it (the manifest applies the same rule).
@@ -264,7 +274,7 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
   }))
   const programDrafts = draftPrograms.slice(0, Math.max(0, 500 - resultGames.length - draftGames.length - releasedPrograms.length)).map(product => ({
     ...libraryProductDetails(product, origin), platform: "program" as const, access: "locked" as const, comingSoon: true as const, expiresAt: null,
-    purchasedAccounts: [], launch: null, integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string },
+    purchasedAccounts: [], launch: null, integration: programIntegration(product.program_key)!,
     preview: true as const,
   }))
   return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...releasedPrograms, ...ownedPrograms, ...draftGames, ...programDrafts] }

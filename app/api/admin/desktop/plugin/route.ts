@@ -2,15 +2,24 @@
 //
 // GET  → every desktop_program product with its current plugin metadata
 // POST → upload a new base jar for one program (multipart: program, file, version)
-//        Replacing it drops that program's per-account watermarked caches.
+//        Replacing it drops that program's per-account watermarked caches. A program that ships
+//        tikkies-spec.json (AC Diamond) is refused without a valid one for this version.
 
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { validateAdmin } from "@/lib/adminAuth"
-import { getBasePlugin, saveBasePlugin } from "@/lib/desktopPlugin"
+import { getBasePlugin, saveBasePlugin, type PluginMeta } from "@/lib/desktopPlugin"
+import { MinecraftSpecError } from "@/lib/minecraftPrograms"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+
+// The stored spec can be 256 KB: the admin list only says which version it is and what it holds.
+function summary(meta: PluginMeta | null) {
+  if (!meta?.spec) return meta
+  const { spec, ...rest } = meta, count = (value: unknown) => Array.isArray(value) ? value.length : 0
+  return { ...rest, spec: { version: spec.version, effects: count(spec.effects), settings: count(spec.settings), defaultActions: count(spec.defaultActions) } }
+}
 
 export async function GET() {
   const admin = await validateAdmin(["admin"])
@@ -26,7 +35,7 @@ export async function GET() {
     program_key: p.program_key,
     name_en: p.name_en,
     name_th: p.name_th,
-    plugin: getBasePlugin(p.program_key!),
+    plugin: summary(getBasePlugin(p.program_key!)),
   }))
   return NextResponse.json({ programs })
 }
@@ -55,6 +64,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "not a .jar/.zip file" }, { status: 400 })
   }
 
-  const meta = saveBasePlugin(product.program_key, buf, version)
-  return NextResponse.json({ ok: true, plugin: meta })
+  try {
+    const meta = saveBasePlugin(product.program_key, buf, version)
+    return NextResponse.json({ ok: true, plugin: summary(meta) })
+  } catch (error) {
+    if (error instanceof MinecraftSpecError) return NextResponse.json({ error: error.message }, { status: 400 })
+    throw error
+  }
 }

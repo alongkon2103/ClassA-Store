@@ -5,9 +5,13 @@ import { TikkiesError } from "./tikkies"
 import { getBasePlugin, buildWatermarkedJar, signDownload } from "../desktopPlugin"
 import { signLicence } from "../desktopLicence"
 import { claimTikkiesDevice, readTikkiesDevice } from "./tikkiesDevice"
+import { MINECRAFT_PROGRAMS, isMinecraftProgram, licenceProgramFor } from "../minecraftPrograms"
+import { comingSoonProductIds, isGameTester } from "./tikkiesPrograms"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-const supported = { ac_pig_panic: { minecraftVersion: "1.21.4", javaMajor: 21, pluginFilename: "ACPigPanic.jar", pluginFolder: "ACPigPanic" } } as const
+// A coming soon game (inactive, its id in TIKKIES_COMING_SOON_PRODUCT_IDS) is played by the testers in
+// TIKKIES_TESTER_EMAILS only, on a one-day pass like the Godot programs (lib/integrations/tikkiesPrograms.ts).
+const PREVIEW_MS = 24 * 3600 * 1000
 export type MinecraftRequest = { email: string; productId: string; machineId: string;identities?:Identity[] }
 
 export function parseMinecraftRequest(body: unknown): MinecraftRequest {
@@ -30,30 +34,48 @@ export async function issueTikkiesMinecraft(db: Prisma.TransactionClient, input:
   const customer=await resolveTikkiesCustomer(db,input.email,input.identities)
   if (!customer) throw new TikkiesError("game_not_owned", 403)
   if (customer.nativeStatus === "KICKED") throw new TikkiesError("account_blocked", 403)
-  const product = await db.products.findFirst({ where: { id: input.productId, type: "desktop_program", is_active: true }, select: { id: true, program_key: true, name_en: true, name_th: true } })
+  const select = { id: true, program_key: true, name_en: true, name_th: true } as const
+  let product = await db.products.findFirst({ where: { id: input.productId, type: "desktop_program", is_active: true }, select })
+  let preview = false
+  if (!product && comingSoonProductIds().has(input.productId.toLowerCase()) && isGameTester(customer, input.identities)) {
+    product = await db.products.findFirst({ where: { id: input.productId, type: "desktop_program", is_active: false }, select })
+    preview = !!product
+  }
   if (!product) throw new TikkiesError("game_not_found", 404)
-  if (product.program_key !== "ac_pig_panic") throw new TikkiesError("minecraft_not_supported", 409)
+  const key = product.program_key
+  if (!isMinecraftProgram(key)) throw new TikkiesError("minecraft_not_supported", 409)
+  const program = MINECRAFT_PROGRAMS[key]
   const entitlement = await db.user_program_access.findUnique({ where: { user_id_product_id: { user_id: customer.id, product_id: product.id } }, select: { status: true, expires_at: true } })
-  if (!entitlement || entitlement.status !== "ACTIVE") throw new TikkiesError("game_not_owned", 403)
-  if (entitlement.expires_at.getTime() <= now.getTime() + 1000) throw new TikkiesError("game_access_expired", 403)
+  let expiry: Date
+  if (preview && !(entitlement?.status === "ACTIVE" && entitlement.expires_at.getTime() > now.getTime() + 1000)) expiry = new Date(now.getTime() + PREVIEW_MS)
+  else {
+    if (!entitlement || entitlement.status !== "ACTIVE") throw new TikkiesError("game_not_owned", 403)
+    if (entitlement.expires_at.getTime() <= now.getTime() + 1000) throw new TikkiesError("game_access_expired", 403)
+    expiry = entitlement.expires_at
+  }
   // Same Tikkies PC binding as the Godot programs (users.tikkies_hwid), apart from the store Desktop Program's users.hwid.
   const bound = await readTikkiesDevice(db, customer.id)
   if (bound !== null && bound !== input.machineId) throw new TikkiesError("minecraft_device_mismatch", 409)
 
-  const meta = getBasePlugin(product.program_key)
+  const meta = getBasePlugin(key)
   if (!meta || !/^[A-Za-z0-9._+-]{1,100}$/.test(meta.version)) throw new TikkiesError("minecraft_plugin_unavailable", 503)
-  const licence = signLicence(customer.id, entitlement.expires_at, now)
-  const built = buildWatermarkedJar(product.program_key, customer.id, customer.email)
+  // The spec stored when this version was uploaded (lib/desktopPlugin.ts saveBasePlugin) must still be its own.
+  const spec = program.spec ? meta.spec : undefined
+  if (program.spec && (!spec || spec.programKey !== key || spec.version !== meta.version)) throw new TikkiesError("minecraft_plugin_unavailable", 503)
+  const licence = signLicence(customer.id, expiry, now, licenceProgramFor(key))
+  const built = buildWatermarkedJar(key, customer.id, customer.email)
   if (!built || built.buffer.length < 1 || built.buffer.length > 64 * 1024 * 1024) throw new TikkiesError("minecraft_plugin_unavailable", 503)
 
   if (bound === null) await claimTikkiesDevice(db, customer.id, input.machineId, "minecraft")
-  const { exp, sig } = signDownload(customer.id, product.program_key, meta.version)
+  const { exp, sig } = signDownload(customer.id, key, meta.version)
   const url = new URL("/api/desktop/plugin/download", store)
-  url.search = new URLSearchParams({ program: product.program_key, account: customer.id, v: meta.version, exp: String(exp), sig }).toString()
+  url.search = new URLSearchParams({ program: key, account: customer.id, v: meta.version, exp: String(exp), sig }).toString()
   return {
-    schemaVersion: 1, gameId: product.id, name: (product.name_th || product.name_en).slice(0, 300), programKey: product.program_key,
-    server: supported[product.program_key], plugin: { version: meta.version, sha256: built.sha256, size: built.buffer.length, url: url.href },
+    schemaVersion: 1, gameId: product.id, name: (product.name_th || product.name_en).slice(0, 300), programKey: key,
+    server: { ...program.server }, plugin: { version: meta.version, sha256: built.sha256, size: built.buffer.length, url: url.href },
     licence: { token: licence.token, notAfter: licence.notAfter, account: customer.id },
-    expiresAt: entitlement.expires_at.getUTCFullYear() >= 9000 ? null : entitlement.expires_at.toISOString(),
+    expiresAt: expiry.getUTCFullYear() >= 9000 ? null : expiry.toISOString(),
+    // the plugin's tikkies-spec.json (events, settings, default Actions) for programs that ship one
+    ...(spec ? { spec } : {}),
   }
 }

@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveProgram } from "@/lib/desktopProgram"
 import { getBasePlugin, buildWatermarkedJar, verifyDownload } from "@/lib/desktopPlugin"
+import { MINECRAFT_PROGRAMS, isMinecraftProgram } from "@/lib/minecraftPrograms"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -37,11 +38,12 @@ export async function GET(req: NextRequest) {
   const built = buildWatermarkedJar(program.program_key, account, user?.email ?? null)
   if (!built) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
+  const filename = isMinecraftProgram(program.program_key) ? MINECRAFT_PROGRAMS[program.program_key].server.pluginFilename : "ACPigPanic.jar"
   return new NextResponse(new Uint8Array(built.buffer), {
     status: 200,
     headers: {
       "Content-Type": "application/java-archive",
-      "Content-Disposition": 'attachment; filename="ACPigPanic.jar"',
+      "Content-Disposition": `attachment; filename="${filename}"`,
       "Content-Length": String(built.buffer.length),
       "Cache-Control": "no-store",
     },

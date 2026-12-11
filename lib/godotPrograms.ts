@@ -4,6 +4,7 @@
 // (GolfVacuum game/bridge/export_spec.gd) — lib/integrations/godotCatalog.ts reads the published one, so a new
 // event (e.g. Meteor) shows up in the admin as soon as that game version is published. Pure functions, safe in
 // client components. Tikkies also checks every key against the spec of the game version it runs.
+import { MINECRAFT_SPEC_PROTOCOL } from "./minecraftPrograms"
 export type GodotParam = { name: string; label: string; labelEn: string; unit: string; unitEn: string; type: "int" | "float"; min: number; value: number }
 export type GodotCommand = { key: string; name: string; nameTh: string; category: "help" | "troll"; params: GodotParam[] }
 
@@ -21,8 +22,9 @@ function labelParts(text: string): { label: string; unit: string } {
 }
 
 // spec.json -> the game's events with the values an Action may set for each ("events.<event>.<value>" settings).
+// A Minecraft plugin's tikkies-spec.json (AC Diamond, protocol tikkies-minecraft-v1) has the same events/settings.
 export function godotCommandsFromSpec(spec: unknown): GodotCommand[] {
-  if (!record(spec) || spec.protocol !== GODOT_PROTOCOL || !Array.isArray(spec.effects)) return []
+  if (!record(spec) || spec.protocol !== GODOT_PROTOCOL && spec.protocol !== MINECRAFT_SPEC_PROTOCOL || !Array.isArray(spec.effects)) return []
   const settings = Array.isArray(spec.settings) ? spec.settings.filter(record) : []
   const out: GodotCommand[] = []
   for (const effect of spec.effects) {

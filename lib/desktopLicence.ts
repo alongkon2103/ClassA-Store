@@ -9,6 +9,8 @@
 //     account=<userId>
 //     issued=<ISO>
 //     not-after=<ISO>
+//   A program-scoped licence (AC Diamond: lib/minecraftPrograms.ts licenceProgram) has one more first
+//   line, "program=<program_key>", which that plugin requires. AC Pig Panic keeps the payload above.
 //   signature = raw Ed25519 signature bytes over the payload.
 //
 // The Ed25519 PRIVATE key lives only in an env secret (LICENCE_PRIVATE_KEY); the
@@ -44,13 +46,15 @@ export type LicenceResult = { token: string; issued: string; notAfter: string }
  * the user's whitelist expiry — for permanent access this is the year-9999
  * sentinel, so the 3-day cap always wins.
  */
-export function signLicence(account: string, membershipExpiry: Date, now: Date = new Date()): LicenceResult {
+export function signLicence(account: string, membershipExpiry: Date, now: Date = new Date(), program?: string): LicenceResult {
   const threeDays = new Date(now.getTime() + LICENCE_MAX_DAYS * 24 * 60 * 60 * 1000)
   const notAfterDate = new Date(Math.min(threeDays.getTime(), membershipExpiry.getTime()))
 
   const issued = isoSeconds(now)
   const notAfter = isoSeconds(notAfterDate)
-  const payload = Buffer.from(`account=${account}\nissued=${issued}\nnot-after=${notAfter}\n`, "utf8")
+  if (program !== undefined && !/^[a-z][a-z0-9_]{1,39}$/.test(program)) throw new Error("invalid licence program")
+  const scope = program === undefined ? "" : `program=${program}\n`
+  const payload = Buffer.from(`${scope}account=${account}\nissued=${issued}\nnot-after=${notAfter}\n`, "utf8")
 
   // Ed25519 → algorithm must be null (no separate digest).
   const sig = crypto.sign(null, payload, getLicencePrivateKey())

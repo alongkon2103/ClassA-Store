@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import ProductForm from "@/components/admin/products/ProductForm"
 import { setRequestLocale } from "next-intl/server"
 import { requireAdminPage } from "@/lib/adminAuth"
-import { isGodotProgram } from "@/lib/integrations/godotCatalog"
+import { isSpecProgram } from "@/lib/integrations/godotCatalog"
 
 export default async function EditProductPage({
   params, searchParams
@@ -63,8 +63,9 @@ export default async function EditProductPage({
       premium_addon_price: Number(v.premium_addon_price ?? 0),
       discount_pct: Number(v.discount_pct ?? 0)
     })),
-    // a Godot PC game (program registry): its defaults tab lists the published game's own events
-    godot_program: product.type === "desktop_program" && isGodotProgram(product.program_key),
+    // a Godot PC game (program registry) or a Minecraft plugin with a spec (AC Diamond): its defaults tab
+    // lists the published game's own events
+    godot_program: product.type === "desktop_program" && isSpecProgram(product.program_key),
   }
 
   return <ProductForm mode="edit" product={safe} allGifts={gifts} allPartners={allPartners} initialTab={tab}
