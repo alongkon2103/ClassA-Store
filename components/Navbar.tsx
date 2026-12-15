@@ -105,6 +105,7 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.5 }}
         className="sticky top-0 z-50 border-b backdrop-blur-xl"
+        data-xmas="navbar"
         style={{
           borderColor: "var(--color-border-soft)",
           background: "var(--color-navbar-bg)"
@@ -114,6 +115,7 @@ export default function Navbar({ halloween = false }: { halloween?: boolean }) {
         {/* LOGO */}
         <Link
           href="/"
+          data-xmas="logo"
           className="relative flex items-center gap-2.5 text-[1.1rem] font-extrabold tracking-[-0.02em] text-text-base no-underline whitespace-nowrap shrink-0"
         >
           <img src="/AClassStoreLogo.png" alt="A Class Store" width={40} height={40} className="w-10 h-10 object-contain drop-shadow-[0_2px_10px_rgba(37,99,235,0.35)]" />

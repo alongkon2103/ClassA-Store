@@ -1,0 +1,526 @@
+/* ═════════════════════════════════════════════════════════════════════════
+   CHRISTMAS SEASONAL THEME
+   ─────────────────────────────────────────────────────────────────────────
+   On/off: CHRISTMAS_THEME_ENABLED in lib/seasonal/christmas.ts.
+   Every rule below is scoped under `body.christmas-theme`, so removing that
+   class (or turning the flag off) returns the site to its normal look.
+
+   How it works
+   1. Palette   – re-points the existing design tokens (--color-accent,
+                  --color-bg-*, --gradient-*) so every component that already
+                  uses bg-accent / text-accent-light / bg-bg-card follows along.
+                  Admin screens ([data-admin-shell]) are excluded via :has().
+   2. Decor     – banner + snowfall (components/seasonal/ChristmasDecor.tsx)
+                  and pseudo-element ornaments hooked to data-xmas="…"
+                  attributes / existing data-testid hooks. All decor is
+                  pointer-events: none and never covers interactive content.
+   3. Motion    – only transform/opacity animations; snow and twinkle are
+                  removed entirely under prefers-reduced-motion.
+
+   Brand: the A CLASS STORE logo keeps its original blue mark and glow.
+   Palette: red #C0392B · pine #165B33 · gold #D4AF37 · snow #F8FAFC
+   ═════════════════════════════════════════════════════════════════════════ */
+
+
+/* ── 1. Palette — dark (default) ─────────────────────────────────────── */
+body.christmas-theme:not(:has([data-admin-shell])) {
+  --xmas-red: #C0392B;
+  --xmas-red-hover: #A93226;
+  --xmas-green: #165B33;
+  --xmas-gold: #D4AF37;
+  --xmas-snow: #F8FAFC;
+
+  --gradient-hero:
+    radial-gradient(110% 90% at 100% 0%, rgba(192, 57, 43, 0.26), transparent 55%),
+    linear-gradient(135deg, #0a1a13 0%, #0f2a1e 45%, #145230 100%);
+  --gradient-panel: linear-gradient(135deg, #0f2419, #164a2c);
+  --gradient-thumb: linear-gradient(135deg, #12291e, #0a1812);
+  --gradient-marquee: linear-gradient(90deg, var(--color-bg-surface), #102a1d, var(--color-bg-surface));
+  --gradient-section: linear-gradient(180deg, var(--color-bg-surface), rgba(5, 14, 10, 0.6));
+  --footer-bg: linear-gradient(180deg, var(--color-bg-base), #030a07);
+
+  /* Primary actions turn festive red (white text ≈ 5.4:1). */
+  --color-accent: #C0392B;
+  /* Used both as text on dark cards (≈ 4.9:1) and as a hover fill; the hover
+     fill is darkened separately below so white button text stays legible. */
+  --color-accent-light: #E8604F;
+  /* Highlight text (hero headline accent, badges) becomes gold. */
+  --color-accent-lighter: #E9C766;
+  --color-accent-glow: rgba(192, 57, 43, 0.3);
+  --color-accent-glow-strong: rgba(192, 57, 43, 0.5);
+
+  --color-bg-base: #07110d;
+  --color-bg-surface: #0b1a14;
+  --color-bg-card: #0f2219;
+  --color-bg-card-hover: #14301f;
+  --color-bg-input: #0b1a14;
+  --color-text-base: #F8FAFC;
+  --color-text-muted: #A9BAB0;   /* ≈ 7.5:1 on cards */
+  --color-text-dim: #82968B;     /* ≈ 4.9:1 on cards */
+  --color-gold: #D4AF37;
+  --color-border-soft: #1d3a2b;
+  --color-border-light: #2b4d3a;
+  --color-border-hover: #3e6b51;
+  --color-navbar-bg: rgba(7, 17, 13, 0.9);
+}
+
+/* ── 1b. Palette — light ─────────────────────────────────────────────── */
+html[data-theme="light"] body.christmas-theme:not(:has([data-admin-shell])) {
+  --xmas-red-hover: #8E2A20;
+
+  --gradient-hero:
+    radial-gradient(110% 90% at 100% 0%, rgba(192, 57, 43, 0.12), transparent 55%),
+    linear-gradient(135deg, #fbf7f2 0%, #f1f7f2 45%, #dcece1 100%);
+  --gradient-panel: linear-gradient(135deg, #f3f8f4, #dcece1);
+  --gradient-thumb: linear-gradient(135deg, #e6efe8, #cfe0d4);
+  --gradient-marquee: linear-gradient(90deg, #ffffff, #f1f7f2, #ffffff);
+  --gradient-section: linear-gradient(180deg, #ffffff, #f1f6f2);
+  --footer-bg: linear-gradient(180deg, #f3f6f3, #e3ece5);
+
+  --color-accent: #B03A2E;         /* white text ≈ 6:1 */
+  --color-accent-light: #9B2C22;   /* text on white ≈ 7.6:1 */
+  --color-accent-lighter: #165B33; /* text on white ≈ 8:1 */
+  --color-accent-glow: rgba(176, 58, 46, 0.14);
+  --color-accent-glow-strong: rgba(176, 58, 46, 0.22);
+
+  --color-bg-base: #f4f7f4;
+  --color-bg-surface: #ffffff;
+  --color-bg-card: #ffffff;
+  --color-bg-card-hover: #f5faf6;
+  --color-bg-input: #ffffff;
+  --color-text-base: #2b2b2b;
+  --color-text-muted: #4a4a4a;
+  --color-text-dim: #5f6b63;
+  --color-gold: #8A6D1A;           /* ≈ 5:1 on white */
+  --color-border-soft: rgba(22, 91, 51, 0.16);
+  --color-border-light: rgba(22, 91, 51, 0.22);
+  --color-border-hover: rgba(176, 58, 46, 0.4);
+  --color-navbar-bg: rgba(255, 255, 255, 0.92);
+}
+
+/* ── 1c. Buttons ─────────────────────────────────────────────────────── */
+/* Hover fill goes darker (not lighter) so white label text stays ≥ 4.5:1. */
+body.christmas-theme:not(:has([data-admin-shell])) .hover\:bg-accent-light:hover {
+  background-color: var(--xmas-red-hover);
+}
+/* Primary buttons: red fill, thin gold edge, warm glow instead of the blue one. */
+body.christmas-theme:not(:has([data-admin-shell])) .bg-accent.text-on-accent {
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.45), 0 2px 12px rgba(192, 57, 43, 0.25);
+}
+body.christmas-theme:not(:has([data-admin-shell])) .bg-accent.text-on-accent:hover {
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.7), 0 4px 20px rgba(192, 57, 43, 0.35);
+}
+body.christmas-theme :focus-visible {
+  outline-color: var(--xmas-gold, #D4AF37);
+}
+
+
+/* ── 2a. Banner (ChristmasDecor) ─────────────────────────────────────── */
+.xmas-banner { display: none; }
+body.christmas-theme .xmas-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 16px 9px;
+  color: #F8FAFC;                 /* ≈ 7.9:1 on the pine background */
+  background:
+    linear-gradient(90deg, rgba(192, 57, 43, 0.35), transparent 22%, transparent 78%, rgba(192, 57, 43, 0.35)),
+    #165B33;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: center;
+}
+/* Candy-cane stripe along the bottom edge. */
+body.christmas-theme .xmas-banner::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: repeating-linear-gradient(135deg, #C0392B 0 8px, #F8FAFC 8px 16px);
+  pointer-events: none;
+}
+body.christmas-theme .xmas-banner__text { margin: 0; }
+body.christmas-theme .xmas-banner__title {
+  margin-right: 0.5em;
+  color: #F3D77A;                 /* gold, ≈ 7:1 on pine */
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+body.christmas-theme .xmas-banner__short { display: none; }
+body.christmas-theme .xmas-banner__icon { flex-shrink: 0; }
+@media (max-width: 639px) {
+  body.christmas-theme .xmas-banner { gap: 8px; font-size: 0.75rem; }
+  body.christmas-theme .xmas-banner__long { display: none; }
+  body.christmas-theme .xmas-banner__short { display: inline; }
+}
+
+
+/* ── 2b. Snowfall (ChristmasDecor) ───────────────────────────────────── */
+.xmas-snow { display: none; }
+body.christmas-theme .xmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 45;                    /* under the sticky navbar (50) and modals */
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+body.christmas-theme .xmas-snow > i {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: var(--alpha);
+  transform: translate3d(0, -12px, 0);
+  animation: xmas-fall var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+html[data-theme="light"] body.christmas-theme .xmas-snow > i {
+  /* White on white is invisible — give flakes a soft frosty edge. */
+  background: #f4f9ff;
+  box-shadow: 0 0 0 1px rgba(100, 130, 160, 0.28);
+}
+@keyframes xmas-fall {
+  from { transform: translate3d(0, -12px, 0); }
+  to   { transform: translate3d(var(--drift), 102vh, 0); }
+}
+@media (max-width: 767px) {
+  body.christmas-theme .xmas-snow > i:nth-child(n + 13) { display: none; }
+}
+
+
+/* ── 2c. Navbar: string of lights + Santa hat on the logo ─────────────── */
+body.christmas-theme [data-xmas="navbar"]::before,
+body.christmas-theme [data-xmas="navbar"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 16px;
+  background-repeat: repeat-x;
+  background-size: 96px 16px;
+  pointer-events: none;
+}
+/* Wire + red/gold bulbs */
+body.christmas-theme [data-xmas="navbar"]::before {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='16'><path d='M0 3Q24 11 48 3Q72 11 96 3' fill='none' stroke='%233a5a47' stroke-width='1.2'/><rect x='10.5' y='5' width='3' height='2.5' rx='.6' fill='%23556b5e'/><rect x='58.5' y='5' width='3' height='2.5' rx='.6' fill='%23556b5e'/><ellipse cx='12' cy='11' rx='2.6' ry='3.4' fill='%23ff4d3d'/><ellipse cx='60' cy='11' rx='2.6' ry='3.4' fill='%23ffd166'/></svg>");
+  animation: xmas-twinkle 2.4s ease-in-out infinite;
+}
+/* Green/ice bulbs, twinkling out of phase */
+body.christmas-theme [data-xmas="navbar"]::after {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='16'><rect x='34.5' y='5' width='3' height='2.5' rx='.6' fill='%23556b5e'/><rect x='82.5' y='5' width='3' height='2.5' rx='.6' fill='%23556b5e'/><ellipse cx='36' cy='11' rx='2.6' ry='3.4' fill='%234ade80'/><ellipse cx='84' cy='11' rx='2.6' ry='3.4' fill='%239be7ff'/></svg>");
+  animation: xmas-twinkle 2.4s ease-in-out -1.2s infinite;
+}
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+/* Small Santa hat perched on the (unchanged, brand-blue) logo mark. */
+body.christmas-theme [data-xmas="logo"]::after {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: -9px;
+  width: 26px;
+  height: 22px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'><path d='M5 21Q9 5 25 7Q21 13 24 21Z' fill='%23C0392B'/><path d='M14 9Q19 6 25 7' stroke='%23a5281d' stroke-width='1.5' fill='none'/><rect x='3' y='19' width='24' height='6' rx='3' fill='%23F8FAFC'/><circle cx='26.5' cy='7.5' r='3.6' fill='%23F8FAFC'/></svg>") no-repeat center / contain;
+  transform: rotate(14deg);
+  pointer-events: none;
+}
+
+
+/* ── 2d. Homepage hero: pine garland along the top edge ───────────────── */
+/* The hero is position:relative + overflow:hidden; the garland only sits in
+   its top padding (28–48px), above the copy and preview scene. */
+body.christmas-theme [data-xmas="hero"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  height: 22px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='24'><path d='M0 0H120V7Q105 20 90 10Q75 20 60 10Q45 20 30 10Q15 20 0 7Z' fill='%23165B33'/><path d='M0 4Q15 15 30 8M30 8Q45 15 60 8M60 8Q75 15 90 8M90 8Q105 15 120 4' stroke='%231f7a45' stroke-width='2' fill='none' stroke-dasharray='2 3'/><circle cx='30' cy='14' r='3.6' fill='%23C0392B'/><circle cx='29' cy='13' r='1' fill='%23ffffff' opacity='.6'/><circle cx='90' cy='14' r='3.6' fill='%23D4AF37'/><circle cx='89' cy='13' r='1' fill='%23ffffff' opacity='.6'/><circle cx='60' cy='12' r='2.2' fill='%23F8FAFC'/></svg>") repeat-x left top / 120px 24px;
+  pointer-events: none;
+}
+
+
+/* ── 2e. Section headings: small gold star ────────────────────────────── */
+body.christmas-theme [data-testid="bundle-storefront"] section h2::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.4em;
+  vertical-align: -0.05em;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.8-6.2 3.8 1.6-7L2 9.2l7.1-.6z' fill='%23D4AF37'/></svg>") no-repeat center / contain;
+}
+
+
+/* ── 2f. Product / game cards: snow cap + gold hover edge ─────────────── */
+body.christmas-theme [data-testid="bundle-game"],
+body.christmas-theme [data-testid="free-download-plan"],
+body.christmas-theme [data-xmas="card"] {
+  position: relative;
+}
+body.christmas-theme [data-testid="bundle-game"]::before,
+body.christmas-theme [data-testid="free-download-plan"]::before,
+body.christmas-theme [data-xmas="card"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;                     /* below card badges (z-3) */
+  height: 9px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='10'><path d='M0 0H40V4Q35 9 30 5Q25 10 20 5Q15 9 10 5Q5 10 0 4Z' fill='%23ffffff'/></svg>") repeat-x left top / 40px 10px;
+  opacity: 0.9;
+  pointer-events: none;
+}
+html[data-theme="light"] body.christmas-theme [data-testid="free-download-plan"]::before {
+  /* This card has no cover image; tint the snow so it shows on white. */
+  filter: drop-shadow(0 1px 0 rgba(22, 91, 51, 0.22));
+}
+body.christmas-theme [data-testid="bundle-game"]:hover,
+body.christmas-theme [data-xmas="card"]:hover {
+  border-color: rgba(212, 175, 55, 0.6);
+}
+
+
+/* ── 2g. Membership plan: gift bow on the top edge ─────────────────────── */
+body.christmas-theme [data-testid="membership-plan"] {
+  position: relative;
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.25), 0 12px 32px rgba(192, 57, 43, 0.12);
+}
+body.christmas-theme [data-testid="membership-plan"]::before {
+  content: "";
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  width: 56px;
+  height: 30px;
+  transform: translateX(-50%);
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 30'><path d='M26 16Q14 0 6 6Q0 12 10 17Q18 19 26 16Z' fill='%23C0392B' stroke='%23D4AF37' stroke-width='1.6'/><path d='M30 16Q42 0 50 6Q56 12 46 17Q38 19 30 16Z' fill='%23C0392B' stroke='%23D4AF37' stroke-width='1.6'/><path d='M25 17L19 29M31 17L37 29' stroke='%23C0392B' stroke-width='3.4' stroke-linecap='round'/><rect x='23' y='11' width='10' height='9' rx='3' fill='%23A93226' stroke='%23D4AF37' stroke-width='1.6'/></svg>") no-repeat center / contain;
+  pointer-events: none;
+}
+
+
+/* ── 2h. Footer: snowy edge + row of pine trees in the top padding ─────── */
+body.christmas-theme [data-xmas="footer"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 8px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='10'><path d='M0 0H40V4Q35 9 30 5Q25 10 20 5Q15 9 10 5Q5 10 0 4Z' fill='%23ffffff'/></svg>") repeat-x left top / 40px 10px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+body.christmas-theme [data-xmas="footer"]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 0;
+  right: 0;
+  height: 36px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='36'><path d='M20 4L30 16H25L34 28H6L15 16H10Z' fill='%23165B33'/><rect x='18' y='28' width='4' height='5' fill='%235b3a1e'/><circle cx='20' cy='4' r='2.4' fill='%23D4AF37'/><circle cx='16' cy='22' r='1.3' fill='%23C0392B'/><circle cx='25' cy='19' r='1.3' fill='%23D4AF37'/><path d='M62 14L69 23H66L72 32H52L58 23H55Z' fill='%231d6b3e'/><rect x='60.5' y='32' width='3' height='3' fill='%235b3a1e'/></svg>") repeat-x left top / 90px 36px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+html[data-theme="light"] body.christmas-theme [data-xmas="footer"]::before { opacity: 0; }
+html[data-theme="light"] body.christmas-theme [data-xmas="footer"]::after { opacity: 0.35; }
+
+
+/* ── 2i. Scenes: tree + snowman + gift boxes (ChristmasScene) ─────────── */
+/* Items are sized as a share of the scene height, so each placement only
+   sets position + height. Only placed in measured empty space. */
+.xmas-scene { display: none; }
+body.christmas-theme .xmas-scene {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+  user-select: none;
+}
+body.christmas-theme .xmas-scene > svg { display: block; width: auto; flex-shrink: 0; overflow: visible; }
+body.christmas-theme .xmas-scene__tree    { height: 100%; aspect-ratio: 70 / 96; }
+body.christmas-theme .xmas-scene__snowman { height: 86%;  aspect-ratio: 64 / 92; margin-left: 2px; }
+body.christmas-theme .xmas-scene__gift    { aspect-ratio: 40 / 36; }
+body.christmas-theme .xmas-scene__gift--lg { height: 34%; margin-left: -6px; }
+body.christmas-theme .xmas-scene__gift--md { height: 28%; margin-right: -6px; }
+body.christmas-theme .xmas-scene__gift--sm { height: 24%; margin-left: -4px; }
+/* Snow mound the scene stands on. */
+body.christmas-theme .xmas-scene::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -14px;
+  right: -14px;
+  bottom: -5px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(248, 250, 252, 0.9), rgba(248, 250, 252, 0.55) 60%, transparent);
+}
+html[data-theme="light"] body.christmas-theme .xmas-scene::before {
+  background: radial-gradient(closest-side, rgba(203, 217, 230, 0.9), rgba(203, 217, 230, 0.45) 60%, transparent);
+}
+body.christmas-theme .xmas-scene__star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xmas-twinkle 2s ease-in-out infinite;
+}
+
+/* Hero: bottom padding, right of the price line, desktop only — on smaller
+   screens the hero has no free space for it. */
+@media (min-width: 1024px) {
+  body.christmas-theme .xmas-scene--hero { left: 320px; bottom: 4px; height: 64px; }
+}
+@media (max-width: 1023px) {
+  body.christmas-theme .xmas-scene--hero { display: none; }
+}
+
+/* Footer: small, inside the top padding on the right (mobile/tablet)… */
+body.christmas-theme .xmas-scene--footer { top: 6px; right: 18px; height: 38px; }
+/* …larger, in the empty space under the newsletter column (desktop). */
+@media (min-width: 1024px) {
+  body.christmas-theme .xmas-scene--footer { top: auto; right: 48px; bottom: 66px; height: 88px; }
+}
+
+
+/* ── 2j. Card ornaments (ChristmasCardOrnaments, every other card) ────── */
+/* Baubles hang from under the snow cap inside the card image, centred at
+   47–66% across so they stay between the corner badges. They sit below the
+   snow cap and badges, and swing briefly when the card is hovered. */
+.xmas-ornaments { display: none; }
+body.christmas-theme .xmas-ornaments {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 1;                     /* above the image fade, under snow cap (2) and badges (3) */
+  display: block;
+  pointer-events: none;
+}
+body.christmas-theme .xmas-bauble {
+  position: absolute;
+  top: 0;
+  width: 18px;
+  margin-left: -9px;
+  overflow: visible;
+  transform-origin: 50% 0;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  body.christmas-theme [data-xmas="card"]:hover .xmas-bauble { animation: xmas-sway 1.3s ease-in-out; }
+}
+@keyframes xmas-sway {
+  0%, 100% { transform: rotate(0deg); }
+  25%      { transform: rotate(7deg); }
+  60%      { transform: rotate(-5deg); }
+  85%      { transform: rotate(2deg); }
+}
+
+
+/* ── 2k. Product detail page ──────────────────────────────────────────── */
+/* Gallery: garland across the full top edge, inside the 1px border, with its
+   top corners rounded to match the image (rounded-2xl = 16px) so it follows
+   the curve instead of poking past it… */
+body.christmas-theme .xmas-gallery-garland {
+  position: absolute;
+  z-index: 5;                     /* under the discount/video badges (z-10) */
+  top: 1px;
+  left: 1px;
+  right: 1px;
+  height: 18px;
+  border-radius: 15px 15px 0 0;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='24'><path d='M0 0H120V7Q105 20 90 10Q75 20 60 10Q45 20 30 10Q15 20 0 7Z' fill='%23165B33'/><path d='M0 4Q15 15 30 8M30 8Q45 15 60 8M60 8Q75 15 90 8M90 8Q105 15 120 4' stroke='%231f7a45' stroke-width='2' fill='none' stroke-dasharray='2 3'/><circle cx='30' cy='14' r='3.6' fill='%23C0392B'/><circle cx='90' cy='14' r='3.6' fill='%23D4AF37'/><circle cx='60' cy='12' r='2.2' fill='%23F8FAFC'/></svg>") repeat-x left top / 100px 20px;
+  pointer-events: none;
+}
+/* …and a snowman with a gift standing on that edge, right of centre. */
+body.christmas-theme .xmas-gallery-perch {
+  position: absolute;
+  z-index: 6;
+  top: -40px;
+  right: 22%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 46px;
+  pointer-events: none;
+  user-select: none;
+}
+body.christmas-theme .xmas-gallery-perch > svg { display: block; height: 100%; width: auto; overflow: visible; }
+body.christmas-theme .xmas-gallery-perch__gift { height: 44% !important; aspect-ratio: 40 / 36; margin-right: -3px; }
+@media (max-width: 639px) {
+  body.christmas-theme .xmas-gallery-perch { top: -30px; height: 34px; }
+}
+
+/* Title: small twinkling gold star after the product name. */
+body.christmas-theme [data-xmas="product-title"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-left: 0.3em;
+  vertical-align: 0.45em;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.8-6.2 3.8 1.6-7L2 9.2l7.1-.6z' fill='%23D4AF37'/></svg>") no-repeat center / contain;
+  animation: xmas-twinkle 2.2s ease-in-out infinite;
+}
+
+/* Options box: candy-cane stripe along the top (box clips with overflow-hidden). */
+body.christmas-theme [data-xmas="options"] { position: relative; }
+body.christmas-theme [data-xmas="options"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 1;
+  height: 4px;
+  background: repeating-linear-gradient(135deg, #C0392B 0 8px, #F8FAFC 8px 16px);
+  pointer-events: none;
+}
+
+/* Buy buttons: solid festive red (the red→light-red gradient left white text
+   below 4.5:1 at the right end), warm glow, and a soft shine sweeping across. */
+body.christmas-theme:not(:has([data-admin-shell])) [data-xmas="buy"] {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(90deg, var(--color-accent), var(--xmas-red-hover));
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.5), 0 4px 24px rgba(192, 57, 43, 0.3);
+}
+body.christmas-theme:not(:has([data-admin-shell])) [data-xmas="buy"]:hover {
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.75), 0 8px 32px rgba(192, 57, 43, 0.42);
+}
+body.christmas-theme [data-xmas="buy"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transform: translateX(-120%);
+  animation: xmas-shine 4.5s ease-in-out 1s infinite;
+  pointer-events: none;
+}
+@keyframes xmas-shine {
+  0%       { transform: translateX(-120%); }
+  35%, 100% { transform: translateX(320%); }
+}
+
+
+/* ── 3. Accessibility & print ─────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  body.christmas-theme .xmas-snow { display: none; }
+  body.christmas-theme .xmas-scene__star,
+  body.christmas-theme [data-xmas="product-title"]::after,
+  body.christmas-theme [data-xmas="buy"]::after { animation: none; }
+  body.christmas-theme [data-xmas="navbar"]::before,
+  body.christmas-theme [data-xmas="navbar"]::after { animation: none; }
+}
+@media print {
+  body.christmas-theme .xmas-banner,
+  body.christmas-theme .xmas-snow { display: none; }
+}

@@ -12,6 +12,7 @@ import { REVIEWS_ENABLED } from "@/lib/reviewConfig"
 import { validUsdRate } from "@/lib/displayCurrency"
 import HalloweenFrame, { HalloweenWeb } from "@/components/HalloweenFrame"
 import halloweenStyles from "@/components/HalloweenFrame.module.css"
+import { ChristmasCardOrnaments } from "@/components/seasonal/ChristmasScene"
 
 export type CardBadge = { text: string; kind: "hot" | "new" | "best" | "partner" }
 
@@ -89,6 +90,7 @@ export default function GameCard({
       {...rootProps}
       onMouseEnter={enter}
       onMouseLeave={leave}
+      data-xmas="card"
       className={`group bg-bg-card rounded-[14px] overflow-hidden border border-border-soft cursor-pointer transition-all duration-300 hover:border-accent/40 ${
         isList
           ? "flex flex-col sm:flex-row hover:shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
@@ -115,6 +117,7 @@ export default function GameCard({
              style={{ background: isList
                ? "linear-gradient(to right,transparent 84%,color-mix(in srgb,var(--color-bg-card) 55%,transparent))"
                : "linear-gradient(to top,color-mix(in srgb,var(--color-bg-card) 60%,transparent) 0%,transparent 22%)" }} />
+        {!isList && <ChristmasCardOrnaments index={halloweenIndex} />}
         {badge && (
           <span className={`absolute top-2.5 left-2.5 z-[3] px-2.5 py-[3px] rounded-md text-[0.65rem] font-bold tracking-[0.02em] ${BADGE_CLASS[badge.kind]}`}>
             {badge.text}

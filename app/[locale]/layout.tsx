@@ -1,9 +1,13 @@
 import "../globals.css"
+// Seasonal skin — inert unless <body> carries the christmas-theme class.
+import "../christmas-theme.css"
 import Providers from "@/components/home/Providers"
 import PageTracker from "@/components/PageTracker"
 import DailyLoginPopup from "@/components/points/DailyLoginPopup"
 import WebAnnouncementPopup from "@/components/announcements/WebAnnouncementPopup"
 import ThemeBootstrap from "@/components/ThemeBootstrap"
+import ChristmasDecor from "@/components/seasonal/ChristmasDecor"
+import { CHRISTMAS_THEME_CLASS, CHRISTMAS_THEME_ENABLED } from "@/lib/seasonal/christmas"
 import { Inter, Noto_Sans_Thai } from "next/font/google"
 import { NextIntlClientProvider } from "next-intl"
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server"
@@ -80,13 +84,15 @@ export default async function RootLayout({
       className={`${inter.variable} ${notoThai.variable}`}
       suppressHydrationWarning
     >
-      <body suppressHydrationWarning>
+      {/* Christmas theme on/off: CHRISTMAS_THEME_ENABLED in lib/seasonal/christmas.ts */}
+      <body className={CHRISTMAS_THEME_ENABLED ? CHRISTMAS_THEME_CLASS : undefined} suppressHydrationWarning>
         <ThemeBootstrap />
         <NextIntlClientProvider messages={messages}>
           <Providers>
             <DailyLoginPopup />
             <WebAnnouncementPopup />
             <PageTracker />
+            {CHRISTMAS_THEME_ENABLED && <ChristmasDecor />}
             {children}
           </Providers>
         </NextIntlClientProvider>

@@ -12,7 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="min-h-screen bg-bg-base flex">
+    <div className="min-h-screen bg-bg-base flex" data-admin-shell>
       <AdminNav />
       {/* Mobile: full-width, less padding, top padding accounts for the
           fixed mobile header (56px). Desktop: margin-left matches the

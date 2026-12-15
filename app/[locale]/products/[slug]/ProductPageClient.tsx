@@ -21,6 +21,7 @@ import { productDisplayPrice } from "@/lib/productPrice"
 import { isMonthlyGameVariant } from "@/lib/membershipPricing"
 import { REVIEWS_ENABLED } from "@/lib/reviewConfig"
 import HalloweenFrame, { HalloweenWeb } from "@/components/HalloweenFrame"
+import { ChristmasGalleryDecor } from "@/components/seasonal/ChristmasScene"
 
 // Same session key /r/<code> and useAutoDiscounts use for affiliate attribution.
 const AFF_REF_KEY = "aff_ref"
@@ -231,6 +232,7 @@ export default function ProductPageClient({
                   </button>
                 )}
               </ImageCarousel>
+              <ChristmasGalleryDecor />
               </HalloweenFrame>
 
               {images.length > 1 && (
@@ -280,7 +282,7 @@ export default function ProductPageClient({
 
             {/* ── PRODUCT INFO ── */}
             <div className="flex flex-col">
-              <h1 className="text-[1.6rem] sm:text-[2rem] font-black tracking-tight mb-4 leading-tight">{name}</h1>
+              <h1 data-xmas="product-title" className="text-[1.6rem] sm:text-[2rem] font-black tracking-tight mb-4 leading-tight">{name}</h1>
 
               <div className="flex gap-2 mb-4 flex-wrap">
                 {typeChip && <span className="px-4 py-1.5 rounded-lg text-[0.78rem] font-semibold bg-accent/[0.08] border border-accent/[0.12] text-accent-lighter">{typeChip}</span>}
@@ -323,7 +325,7 @@ export default function ProductPageClient({
               {(displayVariants.length > 0 || membership) && (
                 <div>
                   <h3 className="text-base font-extrabold mb-3.5">{t("options")}</h3>
-                  <div className={`grid rounded-xl overflow-hidden border-2 border-border-soft mb-4 ${displayVariants.length + (membership ? 1 : 0) > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <div data-xmas="options" className={`grid rounded-xl overflow-hidden border-2 border-border-soft mb-4 ${displayVariants.length + (membership ? 1 : 0) > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
                     {membership && <a href={membershipHref} data-testid="monthly-membership-link" className="flex flex-col items-center justify-center border-r border-border-soft bg-accent/[0.06] px-3 py-[18px] text-center transition-colors hover:bg-accent/[0.14] focus-visible:outline-2 focus-visible:outline-accent">
                       <span className="mb-0.5 text-[0.88rem] font-bold">{isTH ? 'สมาชิกรายเดือน' : 'Monthly membership'}</span>
                       <span className="text-[1.3rem] font-black tracking-tight text-accent-lighter">{membership.priceLabel}</span>
@@ -365,7 +367,7 @@ export default function ProductPageClient({
                       <span className="text-text-dim">· {t("points_note")}</span>
                     </p>
                   )}
-                  {selectedPriced && <button onClick={() => setBuyOpen(true)}
+                  {selectedPriced && <button onClick={() => setBuyOpen(true)} data-xmas="buy"
                     className="pumpkin-button w-full py-4 rounded-xl text-white text-base font-bold flex items-center justify-center gap-2.5 hover:-translate-y-0.5 transition-all shadow-[0_4px_24px_rgba(37,99,235,0.3)] hover:shadow-[0_8px_32px_rgba(37,99,235,0.45)] mt-1 bg-gradient-to-r from-accent to-accent-light">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" />
@@ -497,7 +499,7 @@ export default function ProductPageClient({
           <p className="text-[11px] text-text-dim">{t("from")}</p>
           <p className="text-[17px] font-bold text-accent-light leading-none">{priceLabel(headlineNow)}</p>
         </div>
-        <button onClick={() => setBuyOpen(true)}
+        <button onClick={() => setBuyOpen(true)} data-xmas="buy"
           className="pumpkin-button flex-1 py-3 rounded-xl text-white font-bold text-[15px] active:scale-[0.98] transition-all bg-gradient-to-r from-accent to-accent-light">
           {tc("buy_now")}
         </button>

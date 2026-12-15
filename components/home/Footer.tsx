@@ -1,6 +1,7 @@
 "use client"
 
 import { HalloweenFooterScene } from "@/components/HalloweenFrame"
+import ChristmasScene from "@/components/seasonal/ChristmasScene"
 
 // Footer ตามดีไซน์ใหม่: 4 คอลัมน์ (แบรนด์ / ข้อมูล / ติดต่อ / รับข่าวสาร)
 // ลิงก์ทุกอันชี้ route ที่มีจริงในระบบ ไม่ใช้ # ลอย ๆ
@@ -56,8 +57,9 @@ export default function Footer({ halloween = false }: { halloween?: boolean }) {
   ]
 
   return (
-    <footer className="relative border-t border-border-soft pt-12" style={{ background: "var(--footer-bg)" }}>
+    <footer data-xmas="footer" className="relative border-t border-border-soft pt-12" style={{ background: "var(--footer-bg)" }}>
       {halloween && <HalloweenFooterScene />}
+      <ChristmasScene variant="footer" />
       <div className="w-full px-5 sm:px-7 lg:px-10 pb-11 grid gap-12 grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">
         {/* แบรนด์ */}
         <div>

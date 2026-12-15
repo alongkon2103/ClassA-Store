@@ -6,6 +6,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, Download, Game
 import { Link } from "@/i18n/routing"
 import Navbar from "@/components/Navbar"
 import Footer from "@/components/home/Footer"
+import ChristmasScene from "@/components/seasonal/ChristmasScene"
 import HalloweenPage from "@/components/HalloweenPage"
 import AgencyPromoCard from "@/components/agency/AgencyPromoCard"
 import { bundleCopy } from "@/components/bundles/copy"
@@ -94,7 +95,7 @@ export default function BundleStorefrontView({ bundles, locale, onJoin, notice, 
       <div className="page-container pb-12 pt-6">
         {/* Agency (สังกัด) banner — Thailand-only, first on the page and kept apart from the membership content below. */}
         {showAgency && <AgencyPromoCard locale={locale} covers={games.map(game => game.cover).filter((cover): cover is string => !!cover)} className="mb-6" />}
-        <section className={styles.hero}>
+        <section className={styles.hero} data-xmas="hero">
           <div className={styles.heroBackdrop} aria-hidden="true">{games.slice(0,6).map(game=><div key={game.id}><Cover src={game.cover}/></div>)}</div>
           <div className={styles.heroCopy}>
             <span className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/15 px-3.5 py-1 text-[0.7rem] font-bold text-accent-lighter"><Gamepad2 size={14} />{copy.eyebrow}</span>
@@ -107,6 +108,7 @@ export default function BundleStorefrontView({ bundles, locale, onJoin, notice, 
             {startingBundle && <p className="mt-4 text-[0.75rem] text-text-muted">{copy.from} <span className="font-bold text-text-base">{membershipPriceLabel(bundlePackagePrice(startingBundle,startingBundle.product_variants[0]),startingBundle,startingBundle.product_variants[0],locale,usdRate)}</span><span className="mx-2 text-text-dim">·</span>{copy.heroFoot}</p>}
           </div>
           {games.length > 0 && <HeroGameShowcase games={games} locale={locale} copy={copy} fullAccess={bundles.some(bundle=>bundle.bundle_includes_tikkies)}/>}
+          <ChristmasScene variant="hero" />
         </section>
 
         <div className="my-6 grid gap-px overflow-hidden rounded-xl border border-border-soft bg-border-soft sm:grid-cols-3">{benefits.map(({ Icon, title, text }) => <div key={title} className="flex items-center gap-3 bg-bg-surface px-5 py-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-accent/20 bg-accent/10 text-accent-light"><Icon size={19} /></span><div><p className="text-[0.8rem] font-bold">{title}</p><p className="mt-0.5 text-[0.7rem] text-text-dim">{text}</p></div></div>)}</div>
