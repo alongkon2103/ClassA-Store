@@ -252,7 +252,7 @@ body.christmas-theme [data-xmas="hero"]::before {
 
 
 /* ── 2e. Section headings: small gold star ────────────────────────────── */
-body.christmas-theme [data-testid="bundle-storefront"] section h2::before {
+body.christmas-theme [data-testid="bundle-storefront"] section:not([data-testid="agency-promo"]) h2::before {
   content: "";
   display: inline-block;
   width: 0.85em;
@@ -425,10 +425,13 @@ body.christmas-theme .xmas-bauble {
 
 
 /* ── 2k. Product detail page ──────────────────────────────────────────── */
+/* Hidden unless the theme class is on (the theme can switch off at runtime). */
+.xmas-gallery-garland, .xmas-gallery-perch { display: none; }
 /* Gallery: garland across the full top edge, inside the 1px border, with its
    top corners rounded to match the image (rounded-2xl = 16px) so it follows
    the curve instead of poking past it… */
 body.christmas-theme .xmas-gallery-garland {
+  display: block;
   position: absolute;
   z-index: 5;                     /* under the discount/video badges (z-10) */
   top: 1px;

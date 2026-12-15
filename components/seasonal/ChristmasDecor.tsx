@@ -4,12 +4,13 @@
 // CSS-only snowfall overlay. Styling lives in app/christmas-theme.css and is
 // scoped under body.christmas-theme, so this renders nothing visible when the
 // class is absent. Mounted from app/[locale]/layout.tsx only while
-// CHRISTMAS_THEME_ENABLED (lib/seasonal/christmas.ts) is true.
+// the theme is active (lib/seasonal/christmas.ts). If a tab is still open at
+// CHRISTMAS_THEME_ENDS_AT it removes body.christmas-theme and itself on the dot.
 
-import type { CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { useTranslations } from "next-intl"
 import { usePathname } from "@/i18n/routing"
-import { CHRISTMAS_DECOR_EXCLUDED_PREFIXES } from "@/lib/seasonal/christmas"
+import { CHRISTMAS_DECOR_EXCLUDED_PREFIXES, CHRISTMAS_THEME_CLASS, CHRISTMAS_THEME_ENDS_AT } from "@/lib/seasonal/christmas"
 
 // Kept small on purpose: CSS hides flakes 13+ on narrow screens.
 const FLAKE_COUNT = 24
@@ -54,6 +55,22 @@ function GiftIcon() {
 export default function ChristmasDecor() {
   const t = useTranslations("Christmas")
   const pathname = usePathname() || "/"
+  const [ended, setEnded] = useState(false)
+
+  // Switch the whole theme off at the end time, even for a tab left open.
+  useEffect(() => {
+    const end = () => {
+      document.body.classList.remove(CHRISTMAS_THEME_CLASS)
+      setEnded(true)
+    }
+    const msLeft = CHRISTMAS_THEME_ENDS_AT - Date.now()
+    if (msLeft <= 0) { end(); return }
+    if (msLeft > 2_147_483_647) return // beyond setTimeout's range; a later page load handles it
+    const timer = setTimeout(end, msLeft)
+    return () => clearTimeout(timer)
+  }, [])
+
+  if (ended) return null
   if (CHRISTMAS_DECOR_EXCLUDED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
     return null
   }

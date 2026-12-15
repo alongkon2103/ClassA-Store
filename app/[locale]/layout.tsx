@@ -7,7 +7,7 @@ import DailyLoginPopup from "@/components/points/DailyLoginPopup"
 import WebAnnouncementPopup from "@/components/announcements/WebAnnouncementPopup"
 import ThemeBootstrap from "@/components/ThemeBootstrap"
 import ChristmasDecor from "@/components/seasonal/ChristmasDecor"
-import { CHRISTMAS_THEME_CLASS, CHRISTMAS_THEME_ENABLED } from "@/lib/seasonal/christmas"
+import { CHRISTMAS_EXPIRY_SCRIPT, CHRISTMAS_THEME_CLASS, isChristmasThemeActive } from "@/lib/seasonal/christmas"
 import { Inter, Noto_Sans_Thai } from "next/font/google"
 import { NextIntlClientProvider } from "next-intl"
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server"
@@ -76,6 +76,7 @@ export default async function RootLayout({
 
   setRequestLocale(locale)
   const messages = await getMessages()
+  const christmas = isChristmasThemeActive()
 
   return (
     <html
@@ -84,15 +85,17 @@ export default async function RootLayout({
       className={`${inter.variable} ${notoThai.variable}`}
       suppressHydrationWarning
     >
-      {/* Christmas theme on/off: CHRISTMAS_THEME_ENABLED in lib/seasonal/christmas.ts */}
-      <body className={CHRISTMAS_THEME_ENABLED ? CHRISTMAS_THEME_CLASS : undefined} suppressHydrationWarning>
+      {/* Christmas theme: on/off and end time in lib/seasonal/christmas.ts */}
+      <body className={christmas ? CHRISTMAS_THEME_CLASS : undefined} suppressHydrationWarning>
+        {/* Pre-rendered pages built before the end time drop the theme before first paint. */}
+        {christmas && <script dangerouslySetInnerHTML={{ __html: CHRISTMAS_EXPIRY_SCRIPT }} />}
         <ThemeBootstrap />
         <NextIntlClientProvider messages={messages}>
           <Providers>
             <DailyLoginPopup />
             <WebAnnouncementPopup />
             <PageTracker />
-            {CHRISTMAS_THEME_ENABLED && <ChristmasDecor />}
+            {christmas && <ChristmasDecor />}
             {children}
           </Providers>
         </NextIntlClientProvider>
