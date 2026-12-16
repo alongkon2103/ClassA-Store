@@ -41,6 +41,16 @@ async function main() {
     assert.deepEqual(P.readProgramRelease("ac_car_wash")!.files.map(f => f.name), ["ACCarWash.exe", "ACCarWash.pck", "spec.json"])
     assert.equal(P.programFilePath("ac_car_wash", "0.1.0", "GolfVacuum.exe"), null, "another game's file name is not served")
     assert.match(P.signGameLicence("ac_car_wash", storeId, new Date("2027-01-01T00:00:00Z"), new Date("2026-12-09T00:00:00Z")).payload, /^program=ac_car_wash\n/)
+    // ---- the third Godot game (AC Farmer): its own files only
+    assert.equal(P.isProgramKey("ac_farmer"), true)
+    const fm = path.join(temporary, "ac_farmer", "0.1.0"); fs.mkdirSync(fm, { recursive: true })
+    const fmFiles = { "ACFarmer.exe": Buffer.from("MZ-farmer"), "ACFarmer.pck": Buffer.from("GDPC-farmer"), "spec.json": Buffer.from('{"schemaVersion":1}') }
+    for (const [n, b] of Object.entries(fmFiles)) fs.writeFileSync(path.join(fm, n), b)
+    fs.writeFileSync(path.join(fm, "meta.json"), JSON.stringify({ version: "0.1.0", files: Object.entries(fmFiles).map(([name, b]) => ({ name, size: b.length, sha256: crypto.createHash("sha256").update(b).digest("hex") })) }))
+    fs.writeFileSync(path.join(temporary, "ac_farmer", "current.json"), '{"version":"0.1.0"}')
+    assert.deepEqual(P.readProgramRelease("ac_farmer")!.files.map(f => f.name), ["ACFarmer.exe", "ACFarmer.pck", "spec.json"])
+    assert.equal(P.programFilePath("ac_farmer", "0.1.0", "ACCarWash.exe"), null, "another game's file name is not served")
+    assert.match(P.signGameLicence("ac_farmer", storeId, new Date("2027-01-01T00:00:00Z"), new Date("2026-12-16T00:00:00Z")).payload, /^program=ac_farmer\n/)
     // ---- signed downloads
     const url = new URL(P.signProgramDownload(new URL("https://aclassstore.com"), storeId, "golf_vacuum", "0.1.0", "GolfVacuum.pck"))
     const sp = url.searchParams
