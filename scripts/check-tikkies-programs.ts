@@ -141,13 +141,19 @@ async function main() {
         where.AND ? (libPurchased?.status === "ACTIVE" ? [product] : []) : where.is_active === false && where.type === "desktop_program" ? [product] : [] },
       orders: { findMany: async () => [] }, user_program_access: { findMany: async () => [], findUnique: async () => libPurchased },
       point_redemptions: { findMany: async () => [] }, user_whitelist_access: { findMany: async () => [] },
+      product_gifts: { findMany: async ({ where }: { where: { product_id: string } }) => { libImageReads++; return where.product_id === gameId ? [{ id: "gift-1", url: "/uploads/farm-guide.png", filename: "Gift guide" }] : [] } },
     }
-    const lib = () => readTikkiesLibrary(libDb as never, "member@example.com", now, "https://aclassstore.com", undefined, identities)
+    let libImageReads = 0
+    const lib = (productId?: string) => readTikkiesLibrary(libDb as never, "member@example.com", now, "https://aclassstore.com", productId, identities)
     process.env.TIKKIES_COMING_SOON_PRODUCT_IDS = gameId; process.env.TIKKIES_MEMBERSHIP_PROGRAM_KEYS = ""; process.env.TIKKIES_TESTER_EMAILS = "member@example.com"
     libRole = "customer"
     let row = (await lib()).games.find((g: { id: string }) => g.id === gameId) as Record<string, unknown>
     assert.equal(row.comingSoon, true); assert.equal(row.preview, true, "a tester sees and can play it, whatever the store role"); assert.equal(row.platform, "program")
     assert.deepEqual(row.integration, { engine: "godot", programKey: "golf_vacuum" })
+    assert.equal("imageAssets" in row, false); assert.equal(libImageReads, 0, "the catalog list never reads images")
+    // a tester opening the coming soon game (Tikkies' Images tab) gets the images uploaded on the product page
+    row = (await lib(gameId)).games.find((g: { id: string }) => g.id === gameId) as Record<string, unknown>
+    assert.deepEqual(row.imageAssets, [{ id: "gift-1", name: "Gift guide", url: "https://aclassstore.com/uploads/farm-guide.png" }])
     libRole = "admin"; process.env.TIKKIES_TESTER_EMAILS = "other@example.com"
     assert.equal((await lib()).games.some((g: { id: string }) => g.id === gameId), false, "not a tester (even a shop admin): not listed at all")
     delete process.env.TIKKIES_TESTER_EMAILS

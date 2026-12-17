@@ -272,10 +272,14 @@ export async function readTikkiesLibrary(db: Prisma.TransactionClient, value: st
       expiresAt: verdict.expiresAt && verdict.expiresAt.getUTCFullYear() < 9000 ? verdict.expiresAt.toISOString() : null, purchasedAccounts: [], launch: null,
       integration: { engine: PROGRAMS[product.program_key as keyof typeof PROGRAMS].engine, programKey: product.program_key as string } }
   }))
+  // A tester asking for one coming soon program (Tikkies' game page / Images tab) also gets its images, like a
+  // coming soon Roblox game above; the catalog list never reads them.
+  const requestedDraftProgram = productId ? draftPrograms.find(product => product.id === productId.toLowerCase()) : undefined
+  const draftProgramImages = requestedDraftProgram ? await readImageAssets(db, requestedDraftProgram.id, origin) : null
   const programDrafts = draftPrograms.slice(0, Math.max(0, 500 - resultGames.length - draftGames.length - releasedPrograms.length)).map(product => ({
     ...libraryProductDetails(product, origin), platform: "program" as const, access: "locked" as const, comingSoon: true as const, expiresAt: null,
     purchasedAccounts: [], launch: null, integration: programIntegration(product.program_key)!,
-    preview: true as const,
+    preview: true as const, ...(draftProgramImages && product.id === requestedDraftProgram?.id ? { imageAssets: draftProgramImages } : {}),
   }))
   return { schemaVersion: 1, customerLinked: !!customer, checkedAt: now.toISOString(), validUntil: new Date(Math.min(now.getTime() + 60000, ...endings, ...previewAccounts.map(account => account.expiresAt))).toISOString(), games: [...resultGames, ...releasedPrograms, ...ownedPrograms, ...draftGames, ...programDrafts] }
 }
