@@ -1,6 +1,8 @@
 # AFC — API สำหรับทีม Roblox
 
-วันที่เตรียม: 11 ธันวาคม 2569 | Protocol: `roblox-interactive-v1`
+เตรียมครั้งแรก: 11 ธันวาคม 2569 | ฉบับปรับปรุงตามแมพ AKC: revision 2 | Protocol: `roblox-interactive-v1`
+
+> ผลตรวจล่าสุด: แมพมี gameplay และจุดรับ AFCGift แต่ยังไม่มี HTTP receiver ของ Tikkies ดู `AKC-Tikkies-Integration-Audit.md` สำหรับรายการที่ทีมเกมต้องเพิ่ม รอบนี้เพิ่มเฉพาะคำสั่งกาชาฝั่ง API ไม่แก้แมพ
 
 ## 1. ขอบเขตและสถานะ
 
@@ -33,10 +35,18 @@
 |---|---|---|---|
 | `AFCHelper` | Rose ID `5655` | เพิ่มผู้ช่วยหรือเพิ่มภาระงานคนเดิม 10 ชิ้น ตาม Config.HelperItemsPerGift ปัจจุบัน | `AFCGift:Fire("helper", userId, name)` |
 | `AFCPrank` | GG ID `6247` | เพิ่มลูกค้าแกล้งหรือออเดอร์คนเดิม 8 ชิ้น ตาม Config.PrankItemsPerGift ปัจจุบัน | `AFCGift:Fire("prank", userId, name)` |
+| `AFCGacha` | Perfume ID `5658` | สุ่ม 1 ครั้งด้วย preset ที่เกมเลือกอยู่ ผลคือจำนวนลูกค้าที่เพิ่ม | `AFCGift:Fire("gacha", userId, name, nil, giftLabel)` |
+| `AFCGachaBig` | Doughnut ID `5879` | สุ่ม 1 ครั้งด้วย preset jackpot และ big=true | `AFCGift:Fire("gachaBig", userId, name, nil, giftLabel)` |
 
 ตั้งรอคอมโบจบ, ทำงานทุก 1 ของขวัญ, ไม่มี cooldown ไว้ทดสอบก่อน ผู้ใช้เปลี่ยนของขวัญหรือเลือก follow/like ให้เรียกสองคำสั่งนี้ใน Actions ได้ ไม่เพิ่มคำสั่งลอย ๆ ที่ไม่มี gameplay รองรับ
 
 `quantity` คือจำนวนหน่วยอีเวนต์ ไม่ใช่จำนวนเหรียญหรือจำนวนอาหาร เช่น AFCHelper quantity 3 = งาน 30 ชิ้น; AFCPrank quantity 3 = ออเดอร์ 24 ชิ้น เมื่อเปลี่ยน Config ในเกมจะคูณด้วยค่าใหม่ ทีมเกมควรบวกจำนวนรวมในครั้งเดียว ไม่วนสร้าง 1,000 NPC สำหรับของขวัญ 1,000 ชิ้น
+
+สำหรับกาชา quantity 3 หมายถึง 3 สิทธิ์สุ่มแยกกัน ไม่ใช่สุ่มครั้งเดียวแล้วคูณผล 3 เท่า การรับครบต้องผ่านคิวเกมด้วย ไม่ใช่เพียงเล่นภาพหมุนครบ แมพปัจจุบันมีเพดานเพิ่มลูกค้า 500 คนรวมต่อรอบ ดังนั้นผลที่เกินเพดานอาจถูกตัด ต้องตกลงนโยบายพัก/ทยอยข้ามรอบ/แสดงจำนวนที่รับจริงกับทีมเกมก่อนเปิดใช้
+
+`AFCGacha` ใช้ preset active ของเกม; `AFCGachaBig` ใช้ jackpot เท่านั้น ขณะนี้ไม่มีฟิลด์ preset หรือ slots ให้ส่งผ่าน API ห้ามเติม `input.preset` เอง การตั้งโอกาส/ผลสุ่มยังอยู่ในเกม
+
+ชื่อของขวัญต้นทางและ TikTok gift ID ไม่ได้ถูกส่งเป็น metadata แยกในโปรโตคอลนี้ `giftLabel` ข้างต้นเป็นป้ายข้อความคงที่ที่ทีมเกมเลือก เช่น “กาชาออเดอร์” ไม่รับประกันว่าเป็นชื่อของขวัญจริงที่ผู้ใช้ตั้งใน Tikkies หากต้องแสดงชื่อของขวัญจริง ต้องเพิ่มสัญญาข้อมูลทั้งแอป/Backend/Relay อย่างเข้ากันได้ก่อน ห้ามเดาจาก giftId ใน response
 
 API ไม่ส่งตัวคูณอาหารหรือค่า Config ต่อ Action เพราะโปรโตคอลปัจจุบันรองรับ effect + quantity เท่านั้น เรื่องความเร็ว จำนวนลูกค้าเริ่มต้น เวลาทอด ความจุ และระบบชนะเป็นหน้าที่เกม
 
@@ -52,13 +62,13 @@ API ไม่ส่งตัวคูณอาหารหรือค่า Con
 
 ### ข้อจำกัดของโค้ดเกมที่อ่านพบ
 
-มี BindableEvent `ServerStorage.AFCGift` และ Helpers.gift / Customers.prank แล้ว แต่ entry point เดิมรับเพียง kind, userId:number, name:string ไม่มี HTTP receiver, quantity และ TikTok profile ใน signature นี้
+มี BindableEvent `ServerStorage.AFCGift`, Helpers.gift / Customers.prank และ Gacha.roll แล้ว entry point ปัจจุบันรับ kind, userId:number, name:string, preset:string?, gift:string? แต่ยังไม่มี HTTP receiver, quantity, event receipt และ TikTok profile ใน signature นี้
 
 ทีมเกมต้องปรับ adapter/โมดูลของตนเองเพื่อรองรับ quantity และ identity/profile ก่อนถือว่าเชื่อมครบ ห้ามนำ TikTok userId ไปใช้เป็น Roblox UserId หรือแปลงเป็น number: ID TikTok อาจเกินช่วงเลขจำนวนเต็มแม่นยำ และไม่ใช่ ID ของ Roblox
 
-ใช้ `sender.userId` แบบ string เป็น viewerKey; ถ้าไม่มีให้ใช้ `sender.uniqueId` เป็นตัวสำรองและใส่ namespace เช่น `tiktok:user:...` / `tiktok:handle:...` เก็บ registry เพื่อรวมงานของคนเดิม ห้ามใช้ชื่อแสดงผลเป็น key และห้ามใช้ sender.seed เพียงตัวเดียวเป็นเอกลักษณ์ เพราะอาจชนกันได้
+ใช้ `sender.userId` แบบ string เป็น viewerKey; ถ้าไม่มีให้ใช้ `sender.uniqueId` เป็นตัวสำรองและใส่ namespace เช่น `tiktok:user:...` / `tiktok:handle:...` เก็บ registry เพื่อรวมงานของคนเดิม ห้ามใช้ชื่อแสดงผลเป็น key และห้ามใช้ sender.seed เพียงตัวเดียวเป็นเอกลักษณ์ เพราะอาจชนกันได้ ถ้าไม่มีทั้งสอง ID ห้ามรวมผู้ชมทั้งหมดเข้าคนชื่อ viewer คนเดียว ให้รับมือเป็น anonymous ตามนโยบายที่กำหนดไว้
 
-รูป TikTok ใช้ระบบ Portrait ในหัวข้อ 8 แทน Roblox avatar thumbnail ของ userId เดิม ชื่อจากภายนอกต้องผ่าน TextService ตามนโยบาย Roblox และมีชื่อสำรองเมื่อกรองไม่ผ่าน อย่า require โมดูลจาก client เพื่อเรียก API
+รูป TikTok ใช้ระบบ Portrait ในหัวข้อ 8 แทน Roblox avatar thumbnail ของ userId เดิม ชื่อจากภายนอกต้องผ่านเส้นทางกรองฝั่ง server ที่ Roblox รองรับและมีชื่อสำรองเมื่อกรองไม่ผ่าน ห้ามใส่ TikTok ID หรือ ID สุ่มลง fromUserId ของ TextService เพื่อแสร้งว่าเป็นผู้เขียน Roblox ดูข้อจำกัดของผู้เขียนที่ต้องอยู่ใน server ในรายงานตรวจ อย่า require โมดูลจาก client เพื่อเรียก API
 
 ## 5. HTTP ของ Roblox Server
 
@@ -167,10 +177,11 @@ Tikkies ส่ง avatarUrl ให้ Relay เฉพาะโดเมนที
 
 ## 10. Checklist ส่งมอบและทดสอบ
 
-- [ ] ทีมเกมเพิ่ม receiver และปรับ identity/quantity/profile ตามหัวข้อ 4
+- [ ] ทีมเกมเพิ่ม receiver และปรับ identity/quantity/profile ตามหัวข้อ 4 ทั้ง helper, prank และกาชา
 - [ ] ทดสอบ Rose 1/3/1000 และ GG 1/3 จำนวนอาหารต้องคูณถูก ไม่สร้างคนเดิมซ้ำ
 - [ ] ชื่อเหมือนกันแต่ userId ต่างกันต้องไม่รวม NPC; คนเดิมเปลี่ยนชื่อยังรวมงานถูก
 - [ ] replay id เดิมไม่เพิ่มงาน; ACK หายแล้วรับซ้ำไม่ทำซ้ำ
+- [ ] กาชาปกติ/ใหญ่ quantity 1/3 ทำสิทธิ์สุ่มครบ ใช้ active/jackpot ถูกต้อง และรับมือเพดาน 500 คนโดยไม่ทิ้งผลเงียบ ๆ
 - [ ] ทดสอบผู้ควบคุมสองห้องไม่แย่งอีเวนต์กัน และ Magnet/Dance ไม่รับงาน AFC
 - [ ] ทดสอบรูปมาช้า/ไม่มีรูป/ไม่มี followers และชื่อกรองไม่ผ่าน
 - [ ] หยุด receiver/สลับ preset/ผู้ควบคุมออกห้อง/สิทธิ์หมด ต้องไม่มีงานข้ามบัญชี

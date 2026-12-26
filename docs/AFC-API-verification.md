@@ -1,5 +1,26 @@
 # AFC API readiness — 2026-12-11
 
+## Revision 2 — AKC review and gacha preparation
+
+The sections below this revision record the initial two-command setup. The current contract has four commands: AFCHelper, AFCPrank, AFCGacha, AFCGachaBig. Existing command IDs/gifts and the map credential are preserved. Perfume 5658 and Doughnut 5879 are provisional gacha bindings.
+
+Verified again in this review:
+
+- Canonical four-command contract and additive merge tests pass; existing labels/cooldowns survive and duplicate/conflicting provisional gift bindings fail safely.
+- Real database defaults and product-scoped relay registry contain all four commands. Product remains inactive; no storefront launch or customer grants.
+- Four existing linked tester accounts can read preview, all four interactive commands and four canonical actions. Anonymous library does not include AFC.
+- Isolated relay HTTP test delivers all four effect names, 100 viewer identities, quantity 1000, 32x32 portrait metadata, replay deduplication and ACK. Wrong key/place/game/command and stale-generation cases are rejected.
+- Existing shared relay regression suite: 36 passed, 0 failed.
+- No shared bridge or website restart, no application build/source deployment and no Studio code/settings changes. Only AFC's canonical defaults and command registry were extended.
+
+The serving shop build is now `/var/www/ClassA-Store-release-df2efc5c8dff-20261217T184804Z/.next`; the old path below is historical. The preparation worktree's node_modules link was repaired to this active release for verification because its old dependency target no longer exists. No production dependency directory was changed.
+
+Rollback/data snapshots for the extension: `/home/alongkon/afc-api-private-review-v2/` (private). Defaults before the change are in AFC-defaults-before-gacha.json, alongside a consistent relay backup. Restore only AFC's relevant rows if a rollback is needed; never restore the full shared SQLite database over newer gameplay.
+
+Read `AKC-Tikkies-Integration-Audit.md` for game-side gaps. No receiver, identity/quantity adapter or portrait renderer was added to the game. The 500-customer game cap and unbounded gacha queue remain unmodified; transport success does not establish full gameplay delivery.
+
+## Initial setup record (historical)
+
 ## Prepared
 
 - Product `860be7ea-fb53-4a22-9bf7-f3c3a2f5d4af`, slug `afc`, inactive Roblox-whitelist draft. No price variants, paid orders or customer grants were created by provisioning.
