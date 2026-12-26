@@ -17,10 +17,10 @@ async function main() {
     assert.ok(game && 'preview' in game && game.preview === true, 'Tester cannot see AFC preview')
     assert.ok(game.purchasedAccounts.length > 0, 'Tester needs an existing entitled Roblox account')
     const config = await readTikkiesInteractiveConfig(prisma, { email: user.email!, productId: AFC.id, identities }, 'https://aclassstore.com')
-    assert.deepEqual(config.commands, ['AFCHelper', 'AFCPrank'])
+    assert.deepEqual(config.commands, ['AFCHelper', 'AFCPrank', 'AFCGacha', 'AFCGachaBig'])
     const defaults = await readTikkiesGameDefaults(prisma, { email: user.email!, productId: AFC.id, identities }, 'https://aclassstore.com')
-    assert.equal(defaults.document.effects.length, 2)
-    assert.equal(defaults.document.actions.length, 2)
+    assert.equal(defaults.document.effects.length, 4)
+    assert.equal(defaults.document.actions.length, 4)
     checked++
   }
   assert.ok(checked > 0, 'No linked tester account could be verified')
